@@ -59,6 +59,44 @@ long long parseLong(const std::string& s, bool& ok) {
 // Assets
 // ---------------------------------------------------------------------------
 
+bool Assets::loadFromEmbedded(const EmbeddedCards& cards) {
+  loaded = true;
+  fromDll = false;
+  source = "beépített erőforrás";   // az exe-be ágyazott képek
+
+  auto loadByName = [&](const std::string& name, Image& dst) -> bool {
+    const unsigned char* data = nullptr;
+    unsigned int size = 0;
+    if (!cards.find(name, data, size) || !data || size == 0) {
+      loaded = false;
+      error = "A programba ágyazott kártyaképek közül hiányzik: " + name;
+      return false;
+    }
+    std::vector<unsigned char> bytes(data, data + size);
+    if (!dst.decodePng(bytes)) {
+      loaded = false;
+      error = "Hibás beágyazott kép: " + name;
+      return false;
+    }
+    return true;
+  };
+
+  for (int suit = 0; suit < 4; ++suit) {
+    for (int rank = 2; rank <= 14; ++rank) {
+      Card c{rank, suit};
+      if (!loadByName(cardFileName(c), faces[suit][rank])) return false;
+    }
+  }
+  if (!loadByName("card_back_red.png", back)) {
+    if (!loadByName("card_back_blue.png", back) &&
+        !loadByName("card_back_black.png", back))
+      return false;
+  }
+  loaded = true;
+  error.clear();
+  return true;
+}
+
 bool Assets::loadFromModule(CardsModule& module) {
   loaded = true;
   fromDll = false;

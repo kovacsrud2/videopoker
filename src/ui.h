@@ -25,6 +25,7 @@ enum class Phase {
 
 // Kártyaképek a cards/ mappából
 struct CardsModule;
+struct EmbeddedCards;
 
 struct Assets {
   Image faces[4][15];  // [suit][rank]
@@ -34,7 +35,9 @@ struct Assets {
   std::string source;            // a betöltés helye (DLL vagy mappa)
   std::string error;             // hibaüzenet, ha a képek nem tölthetők be
   void load(const std::string& dir);
-  // Betöltés a kártyaképeket tartalmazó DLL-ből (elsődleges út).
+  // Betöltés a végrehajtható fájlba ágyazott csomagból (elsődleges út).
+  bool loadFromEmbedded(const EmbeddedCards& cards);
+  // Betöltés a kártyaképeket tartalmazó DLL-ből (tartalék út).
   bool loadFromModule(CardsModule& module);
   const Image* face(const Card& c) const;
 };

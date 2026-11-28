@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "cards_dll.h"
 #include "platform.h"
 
 #ifdef _WIN32
@@ -14,6 +15,48 @@
 namespace vp {
 
 namespace {
+
+// A csomag belső formátuma (ugyanaz, mint a DLL-ben - src/cards_dll.cpp):
+//   [fejléc: magic "VPCDPACK", verzió, darabszám, tábla-eltolás, foglalt]
+//   [bejegyzéstábla: 40 bájt/bejegyzés: név[32], eltolás, méret]
+//   [PNG-k]
+struct PackHeader {
+  char magic[8];
+  uint32_t version;
+  uint32_t count;
+  uint32_t tableOffset;
+  uint32_t reserved;
+};
+
+struct PackEntryItem {
+  char name[32];
+  uint32_t offset;
+  uint32_t size;
+};
+
+const char kPackMagic[8] = {'V', 'P', 'C', 'D', 'P', 'A', 'C', 'K'};
+
+#ifndef _WIN32
+// A tools/embed_cards.py által generált objektum jelképei (az exe-be linkelve).
+extern "C" {
+extern const unsigned char vp_embedded_cards[];
+extern const unsigned long long vp_embedded_cards_size;
+}
+#endif
+
+bool parsePack(const unsigned char* base, size_t size, int& count,
+               const unsigned char*& table) {
+  if (!base || size < sizeof(PackHeader)) return false;
+  const PackHeader* h = reinterpret_cast<const PackHeader*>(base);
+  if (std::memcmp(h->magic, kPackMagic, 8) != 0) return false;
+  if (h->version != 1) return false;
+  if (h->count == 0 || h->count > 512) return false;
+  if (h->tableOffset < sizeof(PackHeader) || h->tableOffset > size) return false;
+  if (h->tableOffset + h->count * sizeof(PackEntryItem) > size) return false;
+  count = static_cast<int>(h->count);
+  table = base + h->tableOffset;
+  return true;
+}
 
 const char* kModuleNames[] = {
 #ifdef _WIN32
@@ -37,6 +80,83 @@ std::string joinPath(const std::string& dir, const char* name) {
 }
 
 }  // namespace
+
+#ifdef _WIN32
+// A saját modul megkereséséhez egy fájlszintű függvény címét használjuk
+// (tagfüggvény címét nem lehet LPCWSTR-ré alakítani).
+void cardsLoaderAnchor() {}
+#endif
+
+bool EmbeddedCards::loadFromSelf() {
+  found = false;
+  count_ = 0;
+#ifdef _WIN32
+  HMODULE self = nullptr;
+  if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                              GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                          reinterpret_cast<LPCWSTR>(&cardsLoaderAnchor),
+                          &self))
+    return false;
+  HRSRC res = FindResourceW(self, MAKEINTRESOURCEW(VP_CARDS_PACK_RESOURCE),
+                            MAKEINTRESOURCEW(10) /* RT_RCDATA */);
+  if (!res) return false;
+  const DWORD resSize = SizeofResource(self, res);
+  if (resSize < sizeof(PackHeader)) return false;
+  HGLOBAL handle = LoadResource(self, res);
+  if (!handle) return false;
+  const void* ptr = LockResource(handle);
+  if (!ptr) return false;
+  const unsigned char* base = static_cast<const unsigned char*>(ptr);
+  const unsigned char* table = nullptr;
+  const size_t blockLen = static_cast<size_t>(resSize);
+  if (!parsePack(base, blockLen, count_, table)) return false;
+  block_ = base;
+  blockSize_ = blockLen;
+#else
+  // Linux/fejlesztés: a csomag az exe-be van LINKELVE (tools/embed_cards.py
+  // által generált objektum, "vpcards" szekció), így nincs fájlolvasás.
+  const unsigned char* base = vp_embedded_cards;
+  const size_t blockLen = static_cast<size_t>(vp_embedded_cards_size);
+  const unsigned char* table = nullptr;
+  if (!parsePack(base, blockLen, count_, table)) return false;
+  block_ = base;
+  blockSize_ = blockLen;
+#endif
+  data = block_;
+  size = blockSize_;
+  found = count_ > 0;
+  return found;
+}
+
+bool EmbeddedCards::entryName(int i, std::string& name) const {
+  if (!found || i < 0 || i >= count_) return false;
+  const unsigned char* table =
+      block_ + reinterpret_cast<const PackHeader*>(block_)->tableOffset;
+  const PackEntryItem* e =
+      reinterpret_cast<const PackEntryItem*>(table) + i;
+  name.assign(e->name, strnlen(e->name, sizeof(e->name)));
+  return true;
+}
+
+bool EmbeddedCards::find(const std::string& name,
+                         const unsigned char*& data,
+                         unsigned int& size) const {
+  if (!found) return false;
+  const unsigned char* table =
+      block_ + reinterpret_cast<const PackHeader*>(block_)->tableOffset;
+  for (int i = 0; i < count_; ++i) {
+    const PackEntryItem* e =
+        reinterpret_cast<const PackEntryItem*>(table) + i;
+    const size_t n = strnlen(e->name, sizeof(e->name));
+    if (name.size() == n && std::memcmp(e->name, name.data(), n) == 0) {
+      if (static_cast<size_t>(e->offset) + e->size > blockSize_) return false;
+      data = block_ + e->offset;
+      size = e->size;
+      return true;
+    }
+  }
+  return false;
+}
 
 CardsModule::~CardsModule() { unload(); }
 

@@ -77,6 +77,8 @@ class AppHost {
   const std::string& cardsDir() const { return cardsDir_; }
   const std::string& savePath() const { return savePath_; }
   bool resumed() const { return resumed_; }
+  // Honnan jöttek a kártyaképek (beépített erőforrás / DLL / mappa).
+  const std::string& assetsSource() const { return source_; }
   App& app() { return app_; }
   Assets& assets() { return assets_; }
 
@@ -85,7 +87,9 @@ class AppHost {
   Assets assets_;
   Canvas canvas_;
   std::string cardsDir_;
-  CardsModule cardsModule_;   // a kártyaképek DLL-je (elsődleges forrás)
+  std::string source_;
+  EmbeddedCards embeddedCards_;   // az exe-be ágyazott kártyaképek (elsődleges)
+  CardsModule cardsModule_;       // külön DLL (tartalék/másodlagos)
   std::string savePath_;
   std::string error_;
   bool resumed_ = false;

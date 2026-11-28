@@ -113,7 +113,7 @@ def build_block(cards_dir=CARDS_DIR):
 # Windows: .rc erőforrás-forrás (a windres fordítja a DLL erőforrás-szekciójába)
 # ---------------------------------------------------------------------------
 
-def write_rc(blob_path, rc_path, quiet=False):
+def write_rc(blob_path, rc_path, quiet=False, app_resources=False):
     """Megírja a cards.rc + cards.blob párost.
 
     A .rc-t a MinGW windres-e fordítja le (a binutils része, a Code::Blocks
@@ -125,6 +125,11 @@ def write_rc(blob_path, rc_path, quiet=False):
         f.write(blob_bytes)
 
     blob_name = os.path.basename(blob_path)
+    filetype = "VFT_APP" if app_resources else "VFT_DLL"
+    intname = "videopoker" if app_resources else INTERNAL_NAME
+    origname = "videopoker.exe" if app_resources else ORIGINAL_NAME
+    desc = ("Video Poker - Jacks or Better" if app_resources
+            else FILE_DESCRIPTION)
     rc = f"""// GENERÁLT FÁJL - ne szerkeszd kézzel!
 // Készült: python3 tools/pack_cards.py (a cards/*.png fájlokból)
 //
@@ -146,7 +151,7 @@ VS_VERSION_INFO VERSIONINFO
  FILEFLAGS 0x0L
 #endif
  FILEOS VOS_NT_WINDOWS32
- FILETYPE VFT_DLL
+ FILETYPE {filetype}
  FILESUBTYPE 0x0L
 BEGIN
     BLOCK "StringFileInfo"
@@ -154,11 +159,11 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName", "{COMPANY_NAME}"
-            VALUE "FileDescription", "{FILE_DESCRIPTION}"
+            VALUE "FileDescription", "{desc}"
             VALUE "FileVersion", "{'.'.join(str(v) for v in FILE_VERSION)}"
-            VALUE "InternalName", "{INTERNAL_NAME}"
+            VALUE "InternalName", "{intname}"
             VALUE "LegalCopyright", "{LEGAL_COPYRIGHT}"
-            VALUE "OriginalFilename", "{ORIGINAL_NAME}"
+            VALUE "OriginalFilename", "{origname}"
             VALUE "ProductName", "{PRODUCT_NAME}"
             VALUE "ProductVersion", "{'.'.join(str(v) for v in FILE_VERSION)}"
         END
@@ -315,6 +320,9 @@ def main(argv):
         return check(args[1] if len(args) > 1 else default_path())
     if args and args[0] == "--rc":
         write_rc(RES_BLOB, RES_RC)
+        return 0
+    if args and args[0] == "--app":
+        write_rc(RES_BLOB, RES_RC, app_resources=True)
         return 0
     # alapértelmezés: .rc + .blob (Windows) és a bináris végére csomagolás
     write_rc(RES_BLOB, RES_RC)

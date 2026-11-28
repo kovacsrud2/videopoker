@@ -5,31 +5,40 @@
 namespace vp {
 
 bool AppHost::init() {
-  // 1) A kártyaképek elsődleges forrása a videopoker_cards.dll az exe mellett.
-  //    Így nem kell cards/ mappát másolni, és a mappa-keresés sem törékeny.
-  bool haveModule = cardsModule_.load(exeDir());
-  if (haveModule && !assets_.loadFromModule(cardsModule_)) {
-    // a DLL megvan, de a képek nem dekódolhatók benne: inkább próbáljuk a mappát
-    haveModule = false;
+  // 1) A kártyaképek a saját exe-be vannak ágyazva (erőforrásként). Így a
+  //    játékhoz egyetlen fájl kell, és nincs külön DLL, amit a vírusirtó
+  //    karanténba tehetne.
+  bool loaded = false;
+  source_ = "beépített erőforrás";
+  if (embeddedCards_.loadFromSelf() && assets_.loadFromEmbedded(embeddedCards_)) {
+    loaded = true;
   }
-  if (!haveModule) {
-    // 2) Tartalék: cards/ mappa (fejlesztés közben ez a kényelmes út).
+
+  // 2) Külön kártyaképek DLL (ha valaki azt használja / régi telepítés).
+  if (!loaded && cardsModule_.load(exeDir()) &&
+      assets_.loadFromModule(cardsModule_)) {
+    loaded = true;
+    source_ = cardsModule_.path();
+  }
+
+  // 3) Tartalék: cards/ mappa (fejlesztés közben ez a kényelmes út).
+  if (!loaded) {
     cardsDir_ = locateCardsDir();
-    if (cardsDir_.empty()) {
-      error_ = cardsModule_.isLoaded()
-                   ? cardsModule_.error()
-                   : "A videopoker_cards.dll nem található az exe mellett, és a "
-                     "cards/ mappa sincs meg. Másold a videopoker_cards.dll-t a "
-                     "futtatható fájl mellé.";
-      return false;
-    }
-    assets_.load(cardsDir_);
-    if (!assets_.loaded) {
-      error_ = assets_.error.empty() ? "A kártyaképek nem tölthetők be."
-                                     : assets_.error;
-      return false;
+    if (!cardsDir_.empty()) {
+      assets_.load(cardsDir_);
+      loaded = assets_.loaded;
+      if (loaded) source_ = cardsDir_;
     }
   }
+
+  if (!loaded) {
+    error_ = assets_.error.empty()
+                 ? "A kártyaképek nem tölthetők be: sem a programba ágyazott "
+                   "képek, sem a cards/ mappa nem használható."
+                 : assets_.error;
+    return false;
+  }
+
   savePath_ = defaultSavePath();
   canvas_.resize(1280, 820);
   app_.init(&assets_, savePath_);

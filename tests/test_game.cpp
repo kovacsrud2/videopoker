@@ -817,8 +817,10 @@ static void testAppHost() {
   CHECK(host.init());
   if (!host.lastError().empty())
     std::printf("    hiba: %s\n", host.lastError().c_str());
-  // a kártyák a DLL-ből is jöhetnek (akkor nincs mappa), vagy a cards/ mappából
-  CHECK(host.assets().fromDll || !host.cardsDir().empty());
+  // a kártyák az exe-be ágyazva vannak (vagy DLL-ből / cards/ mappából jönnek)
+  CHECK(!host.assetsSource().empty());
+  CHECK(!host.assets().fromDll || !host.cardsDir().empty() ||
+        host.assetsSource() == "beépített erőforrás");
   CHECK(host.assets().loaded);
   CHECK(!host.savePath().empty());
   CHECK(host.width() == 1280 && host.height() == 820);
@@ -986,6 +988,86 @@ static void testCardsModule() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Az exe-be ágyazott kártyaképek (ez az alapértelmezett út)
+// ---------------------------------------------------------------------------
+static void testEmbeddedCards() {
+  std::printf("[9] Beágyazott kártyaképek (egyetlen exe)\n");
+  EmbeddedCards cards;
+  CHECK(cards.loadFromSelf());
+  CHECK(cards.found);
+  CHECK(cards.count() == 55);
+
+  // minden szükséges kép benne van, és érvényes PNG
+  int good = 0;
+  for (int suit = 0; suit < 4; ++suit)
+    for (int rank = 2; rank <= 14; ++rank) {
+      const unsigned char* data = nullptr;
+      unsigned int size = 0;
+      if (!cards.find(cardFileName(Card{rank, suit}), data, size)) continue;
+      static const unsigned char sig[8] = {137, 80, 78, 71, 13, 10, 26, 10};
+      if (size > 8 && std::memcmp(data, sig, 8) == 0) ++good;
+    }
+  CHECK(good == 52);
+
+  // a hátlapok is
+  {
+    const unsigned char* d = nullptr;
+    unsigned int sz = 0;
+    CHECK(cards.find("card_back_red.png", d, sz) && sz > 8);
+    CHECK(cards.find("card_back_blue.png", d, sz) && sz > 8);
+    CHECK(cards.find("card_back_black.png", d, sz) && sz > 8);
+  }
+
+  // nem létező név: nem omlik össze
+  {
+    const unsigned char* d = nullptr;
+    unsigned int sz = 0;
+    CHECK(!cards.find("nincs_ilyen_kep.png", d, sz));
+    CHECK(!cards.find("", d, sz));
+  }
+
+  // nevek sorrendben, nincs ismétlődés
+  {
+    std::vector<std::string> names;
+    std::string name;
+    for (int i = 0; i < cards.count(); ++i) {
+      CHECK(cards.entryName(i, name));
+      names.push_back(name);
+    }
+    CHECK(names.size() == 55);
+    bool dup = false;
+    for (size_t i = 0; i < names.size() && !dup; ++i)
+      for (size_t j = i + 1; j < names.size(); ++j)
+        if (names[i] == names[j]) { dup = true; break; }
+    CHECK(!dup);
+    CHECK(!cards.entryName(-1, name));
+    CHECK(!cards.entryName(cards.count(), name));
+  }
+
+  // a beágyazott képek dekódolhatók és azonosak a mappából töltöttekkel
+  Assets embedded;
+  CHECK(embedded.loadFromEmbedded(cards));
+  CHECK(embedded.loaded);
+  CHECK(!embedded.fromDll);
+  CHECK(embedded.face(Card{14, 3}) != nullptr);
+  CHECK(embedded.face(Card{14, 3})->width == 500);
+  CHECK(embedded.back.width > 0);
+
+  Assets fromDir;
+  fromDir.load("cards");
+  if (fromDir.loaded) {
+    bool same = true;
+    for (int suit = 0; suit < 4 && same; ++suit)
+      for (int rank = 2; rank <= 14 && same; ++rank) {
+        const Image* a = embedded.face(Card{rank, suit});
+        const Image* b = fromDir.face(Card{rank, suit});
+        if (!a || !b || a->bgrx != b->bgrx) same = false;
+      }
+    CHECK(same);
+  }
+}
+
 int main() {
   // A kártyák elsődleges forrása a modul (videopoker_cards.dll / .so), ahogy a
   // játékban is; a cards/ mappa csak tartalék (pl. fejlesztés közben).
@@ -1014,6 +1096,7 @@ int main() {
   testAllCards();
   testAppHost();
   testCardsModule();
+  testEmbeddedCards();
 
   std::printf("\n%d ellenőrzés, %d hiba\n", gChecks, gFailures);
   return gFailures == 0 ? 0 : 1;

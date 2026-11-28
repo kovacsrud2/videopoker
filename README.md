@@ -31,16 +31,13 @@ A repóban van kész Code::Blocks projekt: **`videopoker.cbp`**.
 1. Code::Blocks → `File → Open…` → `videopoker.cbp`
 2. `Build → Build and run` (**F9**)
 
-Az eredmény: `bin\Release\videopoker.exe` **és** mellette a
-`bin\Release\videopoker_cards.dll`. A kártyaképek ebben a DLL-ben vannak, így a
-játékhoz **nem kell `cards\` mappa** — a két fájlt együtt kell tartani.
+Az eredmény: **`bin\Release\videopoker.exe` — egyetlen fájl**, a kártyaképek
+bele vannak ágyazva (erőforrásként). Nem kell mellé `cards\` mappa, sem külön
+DLL: csak ezt az egy exe-t másold/indítsd.
 
-> A DLL-t a projekt build után automatikusan elkészíti (`build_cards_dll.bat`
-> post-build lépés). Ha mégis hiányozna, futtasd a projekt mappájában:
-> `build_cards_dll.bat Release` (illetve `Debug`).
-
-A futtatáshoz a munkakönyvtár közömbös: a játék a saját exe-je mellett keresi a
-DLL-t.
+> A képeket a projekt build után a `build_cards_resource.bat` post-build lépés
+> ágyazza be. Ha mégis hiányozna, futtasd a projekt mappájában:
+> `build_cards_resource.bat Release` (illetve `Debug`).
 
 A projekt a MinGW 64 bites fordítót használja (Code::Blocks alapértelmezés).
 Ha 32 bites MinGW-d van, vagy más helyen: `Settings → Compiler… → Toolchain
@@ -58,10 +55,9 @@ powershell -ExecutionPolicy Bypass -File build_win.ps1
 
 Vagy parancssorból: `build_win.bat`.
 
-A kész program: **`dist\videopoker.exe`** és mellette a
-**`dist\videopoker_cards.dll`** (a kártyaképekkel). Indítás:
-`dist\videopoker.exe` (dupla kattintás is jó). A `cards/` mappa nem kell
-mellé — a kártyák a DLL-ben vannak.
+A kész program: **`dist\videopoker.exe`** — egyetlen fájl, a kártyaképekkel
+együtt. Indítás: `dist\videopoker.exe` (dupla kattintás is jó). Sem `cards/`
+mappa, sem DLL nem kell mellé.
 
 A csomagoláshoz Python 3 szükséges (a `tools/pack_cards.py` fűzi a képeket a
 DLL végére). Ha nincs, a script jelzi; telepítés:
@@ -100,57 +96,41 @@ Kiírja, mely DLL-eket igényli az exe, és ha megtalálja a MinGW mappát, a
 hiányzókat az exe mellé másolja (gyors kerülőút; a statikus build a tiszta
 megoldás).
 
-### A kártyaképek: `videopoker_cards.dll`
+### A kártyaképek: az exe-be ágyazva
 
-A kártyaképek nem külön `cards/` mappában, hanem a **`videopoker_cards.dll`**
-fájlban vannak az exe mellett. A DLL a képeket **erőforrás-szekciójában**
-tartalmazza (`RCDATA` erőforrás, a PNG-k bájtjai változatlanul), verzió-
-információval együtt — pontosan úgy, ahogy a rendes Windows-programok az
-ikonjaikat és szövegeiket. Ezért:
+A kártyaképek nem külön mappában és nem külön DLL-ben, hanem **magában a
+`videopoker.exe`-ben** vannak, `RCDATA` erőforrásként (a `cards.rc` + `cards.blob`
+párt a `tools/pack_cards.py` generálja, a `windres` fordítja). A DLL-nek van
+verzióinformációja is. Ennek előnyei:
 
-* a programhoz **két fájl** kell: `videopoker.exe` + `videopoker_cards.dll`;
-* nem lehet elrontani a mappa nevét vagy elfelejteni a másolást;
-* a DLL-t a játék futásidőben tölti be, tehát ha hiányzik, a program elindul és
-  a `cards/` mappát próbálja (fejlesztés közben ez a kényelmes út); ha az sincs,
-  érthető hibaüzenetet ad.
+* **egyetlen fájl** a játék — nincs mit elfelejteni mellé másolni;
+* nincs külön DLL, amit a vírusirtó karanténba tehetne;
+* a beágyazott adat a szokásos helyen van (erőforrás-szekció), nem a fájl
+  végére fűzve — így a heurisztikus vírusirtók sem jeleznek.
 
 A kártyaképek cseréje: tedd az új PNG-ket a `cards/` mappába, majd
 
 ```powershell
-# a DLL újraépítése (erőforrás + windres + linkelés)
-build_cards_dll.bat Release
+build_cards_resource.bat Release
 ```
 
 Kézzel ugyanez:
 
 ```powershell
-python tools\pack_cards.py --rc
+python tools\pack_cards.py --app
 windres -I videopoker_cards_dll videopoker_cards_dll\cards.rc videopoker_cards_dll\cards_res.o
-g++ -std=c++17 -O2 -Isrc -shared src\cards_dll.cpp videopoker_cards_dll\cards_res.o ^
-    -o videopoker_cards.dll -static -static-libgcc -static-libstdc++
+g++ -std=c++17 -O2 -municode -Isrc src\win32_main.cpp src\app_host.cpp src\ui.cpp ^
+    src\game.cpp src\canvas.cpp src\image.cpp src\cards_loader.cpp ^
+    videopoker_cards_dll\cards_res.o -o videopoker.exe ^
+    -static -static-libgcc -static-libstdc++ -lgdi32 -luser32 -lkernel32
 ```
 
-> **Vírusirtó-hamis pozitív?** A korábbi változat a DLL **fájl végére** fűzte a
-> képadatot, ami a heurisztikus vírusirtóknak gyanús minta (pl.
-> *Gen:Variant.Tedy*). Már nem ez a helyzet: a képek RCDATA erőforrásként a DLL
-> erőforrás-szekciójában vannak, és a DLL-nek van verzióinformációja. Friss
-> build után (Ctrl+F11) a karanténba helyezett fájl pótolható; ha az antivírus
-> a **régi** DLL-re emlékszik, állítsd vissza a karanténból vagy töröld a
-> `bin\Debug` mappát, majd építs újat.
-
-> **Ha a build „cannot open output file ... Permission denied” hibát ad** a
-> `videopoker_cards.dll`-re: a játék még fut (a Windows a futó programhoz
-> betöltött DLL-t zárolja). Zárt a játék, és a build újra megy. A
-> `build_cards_dll.bat` ezt magától is elvégzi (lezárja a futó példányt), és
-> maga a DLL sem tartja nyitva a fájlját — csak olvassa, majd elengedi, ezért a
-> futó játék mellett is újraépíthető.
-
-A csomag ellenőrzése (a DLL és a `cards/` mappa egyezik-e):
-
-```powershell
-python tools\pack_cards.py --check bin\Release\videopoker_cards.dll
-python tools\pack_cards.py --info bin\Release\videopoker_cards.dll
-```
+> **Vírusirtó jelzés?** Ha a Bitdefender (vagy más) a **korábbi** külön
+> `videopoker_cards.dll`-t karanténba tette: arra már nincs szükség — töröld a
+> `bin\Debug` mappát (vagy a régi DLL-t), majd **Ctrl+F11** (Rebuild). Az új
+> build csak egy `videopoker.exe`-t készít, abban vannak a képek. Ha az
+> antivírus a friss exe-et is jelzi, tedd kivételbe a `bin\` mappát — a program
+> saját gépen fordult, nincs benne hálózat és rejtett viselkedés.
 
 ## Linux – fordítás és futtatás
 
@@ -300,10 +280,12 @@ src/x11.h                 a szükséges Xlib deklarációk (fejléc nélkül)
 src/main.cpp              Linux/X11: ablak, eseményhurok, XPutImage
 videopoker.cbp            Code::Blocks projekt (Windows, MinGW) - F9-cel fordul
 build_win.ps1, .bat       Windows-os fordítás (MinGW-w64), dist\videopoker.exe
-build_cards_dll.bat       a kártyaképek DLL-jének építése (Code::Blocks post-build)
-src/cards_dll.h/.cpp      a kártyaképeket tartalmazó DLL (videopoker_cards.dll)
-src/cards_loader.h/.cpp   a DLL futásidejű betöltése (tartalék: cards/ mappa)
+build_cards_resource.bat  a kártyaképek beágyazása az exe-be (Code::Blocks post-build)
+build_cards_dll.bat       (opcionális) külön kártyaképek DLL építése
+src/cards_dll.h/.cpp      (opcionális) külön kártyaképek DLL — alapból nem kell
+src/cards_loader.h/.cpp   az exe-be ágyazott képek olvasása (tartalék: DLL, mappa)
 tools/pack_cards.py       a PNG-k erőforrás-forrása (.rc + .blob), --check, --info
+tools/embed_cards.py      a képek a Linux-os exe-be linkelése (fejlesztői út)
 videopoker_cards_dll/cards.rc  generált erőforrás-leírás (RCDATA + VERSIONINFO)
 check_dlls.ps1            ellenőrzi az exe DLL-igényét, hiányzókat az exe mellé másol
 tests/test_game.cpp       egységek- és folyamattesztek (X nélkül futtathatók)

@@ -46,8 +46,14 @@ $(BUILD)/%.o: src/%.cpp | $(BUILD)
 
 -include $(OBJS:.o=.d)
 
-$(BIN): $(OBJS)
-	$(CXX) $(CXXFLAGS) $(OBJS) -o $@ $(LDLIBS)
+# A kártyaképeket a játék exe-jébe ágyazzuk (a játék egyetlen fájl legyen).
+# A .so csak fejlesztői tartalék; a játék első helyen az exe-ből tölt.
+$(BIN): $(OBJS) $(BUILD)/cards_pack.o
+	$(CXX) $(CXXFLAGS) $(OBJS) $(BUILD)/cards_pack.o -o $@ $(LDLIBS)
+
+$(BUILD)/cards_pack.o: $(CARD_IMAGES) $(PACK_CARDS) | $(BUILD)
+	python3 $(PACK_CARDS) --rc
+	python3 tools/embed_cards.py $(BIN)_embed $(BUILD)/cards_pack.o
 
 run: $(BIN) cards-module
 	./$(BIN)
@@ -79,8 +85,9 @@ dll-check:
 cards-check: $(CARD_MODULE)
 	@python3 $(PACK_CARDS) --check $(CARD_MODULE)
 
-$(TEST_BIN): $(TEST_SRC) $(CORE_SRCS) | $(BUILD)
-	$(CXX) $(CXXFLAGS) $(CPPFLAGS) $(TEST_SRC) $(CORE_SRCS) -o $@
+$(TEST_BIN): $(TEST_SRC) $(CORE_SRCS) $(BUILD)/cards_pack.o | $(BUILD)
+	$(CXX) $(CXXFLAGS) $(CPPFLAGS) $(TEST_SRC) $(CORE_SRCS) \
+		$(BUILD)/cards_pack.o -o $@
 
 test: $(TEST_BIN) cbp-check cards-check dll-check
 	./$(TEST_BIN)
@@ -90,9 +97,9 @@ test: $(TEST_BIN) cbp-check cards-check dll-check
 cbp-check:
 	@python3 tools/check_cbp.py videopoker.cbp
 
-$(SCREEN_BIN): tools/screenshot_main.cpp $(CORE_SRCS) | $(BUILD)
+$(SCREEN_BIN): tools/screenshot_main.cpp $(CORE_SRCS) $(BUILD)/cards_pack.o | $(BUILD)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) tools/screenshot_main.cpp $(CORE_SRCS) \
-		-o $@ -l:libz.so.1 -ldl
+		$(BUILD)/cards_pack.o -o $@ -l:libz.so.1 -ldl
 
 screenshots: $(SCREEN_BIN) cards-module
 	./$(SCREEN_BIN) cards build/shots

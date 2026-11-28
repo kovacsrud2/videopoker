@@ -41,17 +41,12 @@ if errorlevel 1 (
   exit /b 1
 )
 
-rem --- A kartyakepek DLL-je: a kepek a DLL eroforras-szekciojaban ---
-set DLL=%OUTDIR%\videopoker_cards.dll
+rem --- A kartyakepek beagyazasa az EXE-be (eroforras) ---
+rem Igy egyetlen fajl keszul: dist\videopoker.exe, benne a kartyakepekkel.
+rem Nincs kulon DLL, amit a virusirto karantenba tehetne.
+set RESOBJ=videopoker_cards_dll\cards_res.o
 
-rem Futó jatek zarolhatja a DLL-t: bezarjuk, hogy ujraepulhessen.
-tasklist /FI "IMAGENAME eq videopoker.exe" 2>nul | find /I "videopoker.exe" >nul
-if not errorlevel 1 (
-  echo A jatek fut - bezarom, hogy a DLL ujraepulhessen...
-  taskkill /IM videopoker.exe /F >nul 2>nul
-  timeout /t 1 /nobreak >nul
-)
-rem --- 1) az eroforras-forras (Python) ---
+rem --- 1) eroforras-forras (Python) ---
 echo Kartyakepek beagyazasa eroforrasba...
 set PY=
 where python >nul 2>nul && set PY=python
@@ -64,36 +59,48 @@ if not defined PY (
   echo Telepites: winget install -e --id Python.Python.3.12
   exit /b 1
 )
-%PY% tools\pack_cards.py --rc
+%PY% tools\pack_cards.py --app
 if errorlevel 1 (
   echo.
   echo HIBA: az eroforras-forras eloallitasa nem sikerult.
   exit /b 1
 )
 
-rem --- 2) windres ---
-echo Eroforras forditasa (windres)...
-windres -I videopoker_cards_dll videopoker_cards_dll\cards.rc ^
-  videopoker_cards_dll\cards_res.o
+rem --- 2) windres: .rc -> .o ---
+echo Eroforras forditasa ^(windres^)...
+if exist %RESOBJ% del /q %RESOBJ%
+windres -I videopoker_cards_dll videopoker_cards_dll\cards.rc %RESOBJ%
 if errorlevel 1 (
   echo.
   echo HIBA: a windres nem forditotta le a cards.rc-t.
   exit /b 1
 )
 
-rem --- 3) a DLL linkelese az eroforras-objektummal ---
-%CXX% -std=c++17 -O2 -Isrc -shared ^
-  src\cards_dll.cpp videopoker_cards_dll\cards_res.o -o %DLL% ^
-  -static -static-libgcc -static-libstdc++
+rem --- 3) exe ujralinkelese az eroforras-objektummal ---
+rem Ha a jatek eppen fut, a Windows zarolhatja az exe-t: lezarjuk.
+tasklist /FI "IMAGENAME eq videopoker.exe" 2>nul | find /I "videopoker.exe" >nul
+if not errorlevel 1 (
+  echo A jatek fut - bezarom, hogy ujraepulhessen...
+  taskkill /IM videopoker.exe /F >nul 2>nul
+  timeout /t 1 /nobreak >nul
+)
+echo Jatek ujralinkelese a beagyazott kepekkel...
+%CXX% -std=c++17 -O2 -municode -Isrc ^
+  src\win32_main.cpp src\app_host.cpp src\ui.cpp src\game.cpp ^
+  src\canvas.cpp src\image.cpp src\cards_loader.cpp ^
+  %RESOBJ% -o %EXE% ^
+  -static -static-libgcc -static-libstdc++ ^
+  -lgdi32 -luser32 -lkernel32
 
 if errorlevel 1 (
   echo.
-  echo HIBA: a kartyakepek DLL-je nem linkelheto.
+  echo HIBA: az exe ujralinkelese nem sikerult.
   exit /b 1
 )
 
 echo.
-echo Kesz: %EXE%
-echo       %DLL%
-echo Inditas: %EXE% (a videopoker_cards.dll-nek mellette kell lennie)
+echo Kesz: %EXE%  (a kartyakepek benne vannak)
+echo Inditas: %EXE%
+echo.
+echo Az egyenlegek helye: APPDATA\VideoPoker
 endlocal

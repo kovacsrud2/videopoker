@@ -9,9 +9,9 @@ import sys
 
 REQUIRED = ["-static", "-static-libgcc", "-static-libstdc++"]
 
-# A kartyakepek DLL-je a build utan keszul (post-build), kulonben az exe
-# nem talalna a kepeket.
-REQUIRED_POSTBUILD = "build_cards_dll.bat"
+# A kartyakepek a build utan kerulnek az exe-be (post-build), kulonben a jatek
+# nem talalna oket.
+REQUIRED_POSTBUILD = "build_cards_resource.bat"
 
 
 def main(path="videopoker.cbp"):
@@ -43,7 +43,7 @@ def main(path="videopoker.cbp"):
         return 1
 
     names = ", ".join(name for name, _ in targets)
-    print(f"{path}: statikus linkeles es kartyakepek DLL-je rendben ({names})")
+    print(f"{path}: statikus linkeles es beagyazott kepek rendben ({names})")
     return 0
 
 

@@ -78,22 +78,11 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-# --- A kartyakepek DLL-je (videopoker_cards.dll) ---
-# A kepek a DLL fajl vegere vannak csomagolva, így a jatek mellett csak ez az
-# egy fajl kell (nem kell cards/ mappa).
-#
-# Ha a jatek eppen fut, a Windows zarolhatja a DLL-t (betoltott modul).
-# A jatek a kepeket beolvasas utan azonnal elengedi, de a futo program
-# moduljat a rendszer zarolja - ezert a futo peldanyt lezarjuk.
-$running = Get-Process -Name "videopoker" -ErrorAction SilentlyContinue
-if ($running) {
-    Write-Host "A jatek fut - bezarom, hogy a DLL ujraepulhessen..." -ForegroundColor Yellow
-    $running | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Milliseconds 800
-}
+# --- A kartyakepek beagyazasa az EXE-be (eroforras) ---
+# Igy egyetlen fajl keszul: dist\videopoker.exe, benne a kartyakepekkel.
+# Nincs kulon DLL, amit a virusirto karantenba tehetne.
+$resObj = Join-Path $projectDir "videopoker_cards_dll\cards_res.o"
 
-Write-Host "Kartyakepek beagyazasa eroforrasba..."
-$dll = Join-Path $outDir "videopoker_cards.dll"
 $python = Get-Command python -ErrorAction SilentlyContinue
 if (-not $python) { $python = Get-Command python3 -ErrorAction SilentlyContinue }
 if (-not $python) {
@@ -102,7 +91,8 @@ if (-not $python) {
     Write-Host "Telepites: winget install -e --id Python.Python.3.12"
     exit 1
 }
-& $python.Source (Join-Path $projectDir "tools\pack_cards.py") --rc
+Write-Host "Kartyakepek beagyazasa eroforrasba..."
+& $python.Source (Join-Path $projectDir "tools\pack_cards.py") --app
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # A .rc-t a windres forditja eroforras-objektumma (a MinGW binutils resze).
@@ -117,32 +107,29 @@ if (-not $windres) {
     Write-Host "Allitsd be a GCC_BIN valtozot a MinGW bin mappajara."
     exit 1
 }
-
+if (Test-Path $resObj) { Remove-Item $resObj -Force }
 Write-Host "Eroforras forditasa (windres)..."
 & $windres.Source -I (Join-Path $projectDir "videopoker_cards_dll") `
-    (Join-Path $projectDir "videopoker_cards_dll\cards.rc") `
-    (Join-Path $projectDir "videopoker_cards_dll\cards_res.o")
+    (Join-Path $projectDir "videopoker_cards_dll\cards.rc") $resObj
 if ($LASTEXITCODE -ne 0) {
     Write-Host "HIBA: a windres nem forditotta le a cards.rc-t." -ForegroundColor Red
     exit $LASTEXITCODE
 }
 
-Write-Host "Forditas (kartyakepek modulja)..."
-$dllArgs = @("-std=c++17", "-O2", "-Isrc", "-shared") +
-        @("src\cards_dll.cpp") +
-        @((Join-Path $projectDir "videopoker_cards_dll\cards_res.o")) +
-        @("-o", $dll) + $staticLinks
-& $gxx @dllArgs
+Write-Host "Jatek ujralinkelese a beagyazott kepekkel..."
+$gccArgs = @("-std=c++17", "-O2", "-municode", "-Isrc") +
+        $sources + @($resObj) + @("-o", $exe) + $staticLinks +
+        @("-lgdi32", "-luser32", "-lkernel32")
+& $gxx @gccArgs
 if ($LASTEXITCODE -ne 0) {
     Write-Host ""
-    Write-Host "HIBA: a kartyakepek DLL-je nem linkelheto." -ForegroundColor Red
+    Write-Host "HIBA: az exe ujralinkelese nem sikerult." -ForegroundColor Red
     exit $LASTEXITCODE
 }
 
-# A kartyakepek beagyazva a DLL eroforras-szekciojaba - cards/ mappa nem kell.
 
-Write-Host "Kesz: $exe" -ForegroundColor Green
-Write-Host "      $dll" -ForegroundColor Green
-Write-Host "Inditas: $exe (a videopoker_cards.dll-nek mellette kell lennie)"
+Write-Host ""
+Write-Host "Kesz: $exe  (a kartyakepek benne vannak)" -ForegroundColor Green
+Write-Host "Inditas: $exe"
 Write-Host ""
 Write-Host "Az egyenlegek helye: $env:APPDATA\VideoPoker\scores.txt"

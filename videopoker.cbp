@@ -41,7 +41,7 @@
 				</Linker>
 				<ExtraCommands>
 					<Add before="" />
-					<Add after="cmd /c build_cards_dll.bat Debug" />
+					<Add after="cmd /c build_cards_resource.bat Debug" />
 					<Mode after="always" />
 				</ExtraCommands>
 			</Target>
@@ -64,7 +64,7 @@
 				</Linker>
 				<ExtraCommands>
 					<Add before="" />
-					<Add after="cmd /c build_cards_dll.bat Release" />
+					<Add after="cmd /c build_cards_resource.bat Release" />
 					<Mode after="always" />
 				</ExtraCommands>
 			</Target>
