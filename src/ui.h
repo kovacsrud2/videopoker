@@ -24,12 +24,18 @@ enum class Phase {
 };
 
 // Kártyaképek a cards/ mappából
+struct CardsModule;
+
 struct Assets {
   Image faces[4][15];  // [suit][rank]
   Image back;
   bool loaded = false;
-  std::string error;   // hibaüzenet, ha a képek nem tölthetők be
+  bool fromDll = false;          // a képek a videopoker_cards.dll-ből jöttek
+  std::string source;            // a betöltés helye (DLL vagy mappa)
+  std::string error;             // hibaüzenet, ha a képek nem tölthetők be
   void load(const std::string& dir);
+  // Betöltés a kártyaképeket tartalmazó DLL-ből (elsődleges út).
+  bool loadFromModule(CardsModule& module);
   const Image* face(const Card& c) const;
 };
 

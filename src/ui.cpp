@@ -6,6 +6,7 @@
 #include <cstring>
 #include <sstream>
 
+#include "cards_loader.h"
 #include "platform.h"
 
 namespace vp {
@@ -57,6 +58,53 @@ long long parseLong(const std::string& s, bool& ok) {
 // ---------------------------------------------------------------------------
 // Assets
 // ---------------------------------------------------------------------------
+
+bool Assets::loadFromModule(CardsModule& module) {
+  loaded = true;
+  fromDll = false;
+  source = module.path();
+
+  // segéd: egy kép betöltése név alapján a DLL-ből
+  auto loadByName = [&](const std::string& name, Image& dst) -> bool {
+    int idx = module.find(name);
+    if (idx < 0) {
+      loaded = false;
+      error = "A kártyaképek DLL-jéből hiányzik: " + name;
+      return false;
+    }
+    std::string entryName;
+    const unsigned char* data = nullptr;
+    unsigned int size = 0;
+    if (!module.entry(idx, entryName, data, size) || !data || size == 0) {
+      loaded = false;
+      error = "Nem olvasható a DLL-ből: " + name;
+      return false;
+    }
+    std::vector<unsigned char> bytes(data, data + size);
+    if (!dst.decodePng(bytes)) {
+      loaded = false;
+      error = "Hibás kép a DLL-ben: " + name;
+      return false;
+    }
+    return true;
+  };
+
+  for (int suit = 0; suit < 4; ++suit) {
+    for (int rank = 2; rank <= 14; ++rank) {
+      Card c{rank, suit};
+      if (!loadByName(cardFileName(c), faces[suit][rank])) return false;
+    }
+  }
+  if (!loadByName("card_back_red.png", back)) {
+    if (!loadByName("card_back_blue.png", back) &&
+        !loadByName("card_back_black.png", back))
+      return false;
+  }
+  fromDll = true;
+  loaded = true;
+  error.clear();
+  return true;
+}
 
 void Assets::load(const std::string& dir) {
   loaded = true;

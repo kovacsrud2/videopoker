@@ -14,6 +14,7 @@
 
 #include "canvas.h"
 #include "game.h"
+#include "cards_loader.h"
 #include "ui.h"
 
 namespace {
@@ -111,7 +112,10 @@ int main(int argc, char** argv) {
   if (std::system(cmd.c_str()) != 0) return 1;
 
   vp::Assets assets;
-  assets.load(cardsDir);
+  // Elso helyen a kartyakepek modulja (mint a jatekban), utana a mappa.
+  vp::CardsModule module;
+  bool fromModule = module.load("build") && assets.loadFromModule(module);
+  if (!fromModule) assets.load(cardsDir);
   if (!assets.loaded) {
     std::fprintf(stderr, "assets error: %s\n", assets.error.c_str());
     return 1;

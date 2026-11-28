@@ -35,6 +35,8 @@ using HICON = void*;
 using HCURSOR = void*;
 using HBRUSH = void*;
 using HGDIOBJ = void*;
+using HANDLE = void*;
+using HMODULE = void*;
 using WCHAR = wchar_t;
 using LPWSTR = wchar_t*;
 using LPCWSTR = const wchar_t*;
@@ -222,5 +224,31 @@ int MultiByteToWideChar(UINT cp, DWORD flags, const char* src, int srcLen,
 int WideCharToMultiByte(UINT cp, DWORD flags, const wchar_t* src, int srcLen,
                         char* dst, int dstLen, const char* def, BOOL* used);
 void ZeroMemory(void* dst, size_t len);
+
+// --- fájl-mappelés (a kártyaképek DLL-je a saját fájlját mappeli) ------------
+struct LARGE_INTEGER {
+  long long QuadPart;
+};
+#define INVALID_HANDLE_VALUE ((HANDLE)(long long)-1)
+#define GENERIC_READ 0x80000000u
+#define FILE_SHARE_READ 0x00000001u
+#define OPEN_EXISTING 3u
+#define FILE_ATTRIBUTE_NORMAL 0x00000080u
+#define PAGE_READONLY 0x02u
+#define FILE_MAP_READ 0x0004u
+#define GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS 0x00000004u
+#define GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT 0x00000002u
+HANDLE CreateFileW(LPCWSTR path, DWORD access, DWORD share, void* security,
+                   DWORD disposition, DWORD flags, HANDLE templateFile);
+BOOL GetFileSizeEx(HANDLE file, LARGE_INTEGER* size);
+HANDLE CreateFileMappingW(HANDLE file, void* attrs, DWORD protect,
+                          DWORD maxHigh, DWORD maxLow, LPCWSTR name);
+void* MapViewOfFile(HANDLE mapping, DWORD access, DWORD offHigh, DWORD offLow,
+                    size_t bytes);
+BOOL CloseHandle(HANDLE handle);
+BOOL GetModuleHandleExW(DWORD flags, LPCWSTR address, HMODULE* module);
+HMODULE LoadLibraryW(LPCWSTR path);
+void* GetProcAddress(HMODULE module, const char* name);
+BOOL FreeLibrary(HMODULE module);
 
 #endif  // VIDEOPOKER_WIN_STUB_WINDOWS_H

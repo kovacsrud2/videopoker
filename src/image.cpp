@@ -347,7 +347,10 @@ bool Image::loadPng(const std::string& path) {
   size_t got = std::fread(file.data(), 1, file.size(), f);
   std::fclose(f);
   if (got != file.size()) return false;
+  return decodePng(file);
+}
 
+bool Image::decodePng(const std::vector<unsigned char>& file) {
   static const unsigned char kSig[8] = {137, 80, 78, 71, 13, 10, 26, 10};
   if (file.size() < 8 || std::memcmp(file.data(), kSig, 8) != 0) return false;
 

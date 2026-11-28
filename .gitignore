@@ -72,3 +72,4 @@ Testing/
 
 # a játék által írt mentés (ha nem a HOME-ba kerül)
 videopoker_scores.txt
+__pycache__/

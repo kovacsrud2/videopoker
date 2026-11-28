@@ -27,10 +27,10 @@ if errorlevel 1 (
 
 if not exist %OUTDIR% mkdir %OUTDIR%
 
-echo Forditas...
+echo Forditas (jatek)...
 %CXX% -std=c++17 -O2 -municode -Isrc ^
   src\win32_main.cpp src\app_host.cpp src\ui.cpp src\game.cpp ^
-  src\canvas.cpp src\image.cpp ^
+  src\canvas.cpp src\image.cpp src\cards_loader.cpp ^
   -o %EXE% ^
   -static -static-libgcc -static-libstdc++ ^
   -lgdi32 -luser32 -lkernel32
@@ -41,15 +41,42 @@ if errorlevel 1 (
   exit /b 1
 )
 
-rem A kartyakepek a jatek melle kerulnek, hogy egyutt lehessen masolni.
-if not exist %OUTDIR%\cards (
-  echo Kartyakepek masolasa...
-  xcopy /E /I /Q /Y cards %OUTDIR%\cards >nul
+rem --- A kartyakepek DLL-je: a kepek a DLL fajl vegere csomagolva ---
+set DLL=%OUTDIR%\videopoker_cards.dll
+echo Forditas (kartyakepek modulja)...
+%CXX% -std=c++17 -O2 -Isrc -shared ^
+  src\cards_dll.cpp -o %DLL% ^
+  -static -static-libgcc -static-libstdc++
+
+if errorlevel 1 (
+  echo.
+  echo HIBA: a kartyakepek DLL-je nem fordult le.
+  exit /b 1
+)
+
+echo Kartyakepek beagyazasa a DLL-be...
+set PY=
+where python >nul 2>nul && set PY=python
+if not defined PY (
+  where py >nul 2>nul && set PY=py
+)
+if not defined PY (
+  echo.
+  echo HIBA: a kepek beagyazasahoz Python kell ^(python vagy py^).
+  echo Telepites: winget install -e --id Python.Python.3.12
+  exit /b 1
+)
+%PY% tools\pack_cards.py %DLL%
+if errorlevel 1 (
+  echo.
+  echo HIBA: a kepek beagyazasa nem sikerult.
+  exit /b 1
 )
 
 echo.
 echo Kesz: %EXE%
-echo Inditas: %EXE%
+echo       %DLL%
+echo Inditas: %EXE% (a videopoker_cards.dll-nek mellette kell lennie)
 echo.
 echo A jatek az APPDATA\VideoPoker mappaban menti az egyenlegeket.
 endlocal

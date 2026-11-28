@@ -9,6 +9,7 @@
 #include "app_host.h"
 #include "game.h"
 #include "image.h"
+#include "cards_loader.h"
 #include "platform.h"
 #include "ui.h"
 
@@ -793,7 +794,9 @@ static void testAppHost() {
   CHECK(host.init());
   if (!host.lastError().empty())
     std::printf("    hiba: %s\n", host.lastError().c_str());
-  CHECK(!host.cardsDir().empty());
+  // a kártyák a DLL-ből is jöhetnek (akkor nincs mappa), vagy a cards/ mappából
+  CHECK(host.assets().fromDll || !host.cardsDir().empty());
+  CHECK(host.assets().loaded);
   CHECK(!host.savePath().empty());
   CHECK(host.width() == 1280 && host.height() == 820);
 
@@ -866,6 +869,94 @@ static void testAppHost() {
   std::remove(host.savePath().c_str());
 }
 
+// ---------------------------------------------------------------------------
+// Kártyaképek a modulból (videopoker_cards.dll / .so)
+// ---------------------------------------------------------------------------
+static void testCardsModule() {
+  std::printf("[8] Kártyaképek a modulból (DLL)\n");
+#ifdef _WIN32
+  const std::string modulePath = "build/videopoker_cards.dll";
+#else
+  const std::string modulePath = "build/libvideopoker_cards.so";
+#endif
+  if (!fileExists(modulePath)) {
+    std::printf("  (a modul nem épült meg, a teszt kimarad)\n");
+    return;
+  }
+
+  CardsModule module;
+  CHECK(module.load("build"));
+  CHECK(module.isLoaded());
+  CHECK(module.count() == 55);
+  CHECK(module.find("ace_of_spades.png") >= 0);
+  CHECK(module.find("card_back_red.png") >= 0);
+  CHECK(module.find("nincs_ilyen.png") < 0);
+  {
+    // érvénytelen indexek: nem omlik össze, hamisat ad
+    std::string name;
+    const unsigned char* data = nullptr;
+    unsigned int size = 0;
+    CHECK(!module.entry(-1, name, data, size));
+    CHECK(!module.entry(module.count(), name, data, size));
+    CHECK(module.entry(0, name, data, size));
+    CHECK(!name.empty());
+    CHECK(size > 0);
+  }
+  {
+    // a PNG bájtjai érvényesek (mind a 55)
+    int good = 0;
+    for (int i = 0; i < module.count(); ++i) {
+      std::string name;
+      const unsigned char* data = nullptr;
+      unsigned int size = 0;
+      if (!module.entry(i, name, data, size)) continue;
+      if (!data || size < 8) continue;
+      static const unsigned char sig[8] = {137, 80, 78, 71, 13, 10, 26, 10};
+      if (std::memcmp(data, sig, 8) == 0) ++good;
+    }
+    CHECK(good == 55);
+  }
+
+  // minden kártyakép dekódolható a modulból
+  Assets fromDll;
+  CHECK(fromDll.loadFromModule(module));
+  CHECK(fromDll.loaded);
+  CHECK(fromDll.fromDll);
+  CHECK(fromDll.face(Card{14, 3}) != nullptr);
+  CHECK(fromDll.face(Card{14, 3})->width > 0);
+  CHECK(fromDll.back.width > 0);
+
+  // ugyanaz a kép a mappából és a DLL-ből: azonos méret és néhány pixel
+  Assets fromDir;
+  fromDir.load("cards");
+  CHECK(fromDir.loaded);
+  bool same = true;
+  for (int suit = 0; suit < 4 && same; ++suit)
+    for (int rank = 2; rank <= 14 && same; ++rank) {
+      const Image* a = fromDll.face(Card{rank, suit});
+      const Image* b = fromDir.face(Card{rank, suit});
+      if (!a || !b || a->width != b->width || a->height != b->height)
+        same = false;
+      else if (a->bgrx != b->bgrx)
+        same = false;
+    }
+  CHECK(same);
+
+  // nem létező DLL: hibaüzenet, nem összeomlás
+  // (a load() az exe mellett/munkakönyvtárban is keres, ezért izolált névvel)
+  CardsModule missing;
+  CHECK(!missing.load("build/nincs_ilyen_mappa",
+                      "nincs_ilyen_modul_12345.dll"));
+  CHECK(!missing.isLoaded());
+  CHECK(!missing.error().empty());
+
+  // a DLL nélkül is működik a játék (a cards/ mappáról), ha az megvan
+  Assets fallback;
+  fallback.load("cards");
+  CHECK(fallback.loaded);
+  CHECK(!fallback.fromDll);
+}
+
 int main() {
   Assets assets;
   assets.load("cards");
@@ -883,6 +974,7 @@ int main() {
   testRenderSizes(assets);
   testAllCards();
   testAppHost();
+  testCardsModule();
 
   std::printf("\n%d ellenőrzés, %d hiba\n", gChecks, gFailures);
   return gFailures == 0 ? 0 : 1;

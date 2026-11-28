@@ -9,6 +9,10 @@ import sys
 
 REQUIRED = ["-static", "-static-libgcc", "-static-libstdc++"]
 
+# A kartyakepek DLL-je a build utan keszul (post-build), kulonben az exe
+# nem talalna a kepeket.
+REQUIRED_POSTBUILD = "build_cards_dll.bat"
+
 
 def main(path="videopoker.cbp"):
     try:
@@ -29,6 +33,8 @@ def main(path="videopoker.cbp"):
         missing = [o for o in REQUIRED if f'<Add option="{o}" />' not in opts]
         if missing:
             problems.append((name, missing))
+        if REQUIRED_POSTBUILD not in body:
+            problems.append((name, [f"post-build: {REQUIRED_POSTBUILD}"]))
 
     if problems:
         for name, missing in problems:
@@ -37,7 +43,7 @@ def main(path="videopoker.cbp"):
         return 1
 
     names = ", ".join(name for name, _ in targets)
-    print(f"{path}: statikus linkeles rendben ({names})")
+    print(f"{path}: statikus linkeles es kartyakepek DLL-je rendben ({names})")
     return 0
 
 

@@ -5,18 +5,30 @@
 namespace vp {
 
 bool AppHost::init() {
-  cardsDir_ = locateCardsDir();
-  if (cardsDir_.empty()) {
-    error_ =
-        "A cards/ mappa nem található. Futtasd a játékot a repó gyökeréből, "
-        "vagy másold a cards/ mappát a futtatható fájl mellé.";
-    return false;
+  // 1) A kártyaképek elsődleges forrása a videopoker_cards.dll az exe mellett.
+  //    Így nem kell cards/ mappát másolni, és a mappa-keresés sem törékeny.
+  bool haveModule = cardsModule_.load(exeDir());
+  if (haveModule && !assets_.loadFromModule(cardsModule_)) {
+    // a DLL megvan, de a képek nem dekódolhatók benne: inkább próbáljuk a mappát
+    haveModule = false;
   }
-  assets_.load(cardsDir_);
-  if (!assets_.loaded) {
-    error_ = assets_.error.empty() ? "A kártyaképek nem tölthetők be."
-                                   : assets_.error;
-    return false;
+  if (!haveModule) {
+    // 2) Tartalék: cards/ mappa (fejlesztés közben ez a kényelmes út).
+    cardsDir_ = locateCardsDir();
+    if (cardsDir_.empty()) {
+      error_ = cardsModule_.isLoaded()
+                   ? cardsModule_.error()
+                   : "A videopoker_cards.dll nem található az exe mellett, és a "
+                     "cards/ mappa sincs meg. Másold a videopoker_cards.dll-t a "
+                     "futtatható fájl mellé.";
+      return false;
+    }
+    assets_.load(cardsDir_);
+    if (!assets_.loaded) {
+      error_ = assets_.error.empty() ? "A kártyaképek nem tölthetők be."
+                                     : assets_.error;
+      return false;
+    }
   }
   savePath_ = defaultSavePath();
   canvas_.resize(1280, 820);

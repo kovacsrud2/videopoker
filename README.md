@@ -31,9 +31,16 @@ A repóban van kész Code::Blocks projekt: **`videopoker.cbp`**.
 1. Code::Blocks → `File → Open…` → `videopoker.cbp`
 2. `Build → Build and run` (**F9**)
 
-Az eredmény: `bin\Release\videopoker.exe`. A futtatáshoz a munkakönyvtár a
-projekt gyökere (ahol a `cards\` mappa van) — ha a programot később máshonnan
-indítod, másold a `cards\` mappát az exe mellé.
+Az eredmény: `bin\Release\videopoker.exe` **és** mellette a
+`bin\Release\videopoker_cards.dll`. A kártyaképek ebben a DLL-ben vannak, így a
+játékhoz **nem kell `cards\` mappa** — a két fájlt együtt kell tartani.
+
+> A DLL-t a projekt build után automatikusan elkészíti (`build_cards_dll.bat`
+> post-build lépés). Ha mégis hiányozna, futtasd a projekt mappájában:
+> `build_cards_dll.bat Release` (illetve `Debug`).
+
+A futtatáshoz a munkakönyvtár közömbös: a játék a saját exe-je mellett keresi a
+DLL-t.
 
 A projekt a MinGW 64 bites fordítót használja (Code::Blocks alapértelmezés).
 Ha 32 bites MinGW-d van, vagy más helyen: `Settings → Compiler… → Toolchain
@@ -51,9 +58,14 @@ powershell -ExecutionPolicy Bypass -File build_win.ps1
 
 Vagy parancssorból: `build_win.bat`.
 
-A kész program: **`dist\videopoker.exe`**, mellette a `dist\cards\` mappával.
-Indítás: `dist\videopoker.exe` (dupla kattintás is jó). Ha a `cards/` mappát
-áthelyezed az exe mellé, onnan is megtalálja.
+A kész program: **`dist\videopoker.exe`** és mellette a
+**`dist\videopoker_cards.dll`** (a kártyaképekkel). Indítás:
+`dist\videopoker.exe` (dupla kattintás is jó). A `cards/` mappa nem kell
+mellé — a kártyák a DLL-ben vannak.
+
+A csomagoláshoz Python 3 szükséges (a `tools/pack_cards.py` fűzi a képeket a
+DLL végére). Ha nincs, a script jelzi; telepítés:
+`winget install -e --id Python.Python.3.12`.
 
 Az egyenlegek helye: `%APPDATA%\VideoPoker\scores.txt`.
 
@@ -87,6 +99,35 @@ powershell -ExecutionPolicy Bypass -File check_dlls.ps1
 Kiírja, mely DLL-eket igényli az exe, és ha megtalálja a MinGW mappát, a
 hiányzókat az exe mellé másolja (gyors kerülőút; a statikus build a tiszta
 megoldás).
+
+### A kártyaképek: `videopoker_cards.dll`
+
+A kártyaképek nem külön `cards/` mappában, hanem a **`videopoker_cards.dll`**
+fájlban vannak az exe mellett. A DLL a képeket a saját fájljába csomagolva
+tartalmazza (a PNG-k bájtjai változatlanul, a fájl végén), ezért:
+
+* a programhoz **két fájl** kell: `videopoker.exe` + `videopoker_cards.dll`;
+* nem lehet elrontani a mappa nevét vagy elfelejteni a másolást;
+* a DLL-t a játék futásidőben tölti be, tehát ha hiányzik, a program elindul és
+  a `cards/` mappát próbálja (fejlesztés közben ez a kényelmes út); ha az sincs,
+  érthető hibaüzenetet ad.
+
+A kártyaképek cseréje: tedd az új PNG-ket a `cards/` mappába, majd
+
+```powershell
+# a DLL újraépítése és a képek becsomagolása
+build_cards_dll.bat Release
+# vagy parancssorból:
+g++ -std=c++17 -O2 -Isrc -shared src\cards_dll.cpp -o videopoker_cards.dll
+python tools\pack_cards.py videopoker_cards.dll
+```
+
+A csomag ellenőrzése (a DLL és a `cards/` mappa egyezik-e):
+
+```powershell
+python tools\pack_cards.py --check bin\Release\videopoker_cards.dll
+python tools\pack_cards.py --info bin\Release\videopoker_cards.dll
+```
 
 ## Linux – fordítás és futtatás
 
@@ -236,12 +277,16 @@ src/x11.h                 a szükséges Xlib deklarációk (fejléc nélkül)
 src/main.cpp              Linux/X11: ablak, eseményhurok, XPutImage
 videopoker.cbp            Code::Blocks projekt (Windows, MinGW) - F9-cel fordul
 build_win.ps1, .bat       Windows-os fordítás (MinGW-w64), dist\videopoker.exe
+build_cards_dll.bat       a kártyaképek DLL-jének építése (Code::Blocks post-build)
+src/cards_dll.h/.cpp      a kártyaképeket tartalmazó DLL (videopoker_cards.dll)
+src/cards_loader.h/.cpp   a DLL futásidejű betöltése (tartalék: cards/ mappa)
+tools/pack_cards.py       a PNG-k becsomagolása a DLL végére (+ --check, --info)
 check_dlls.ps1            ellenőrzi az exe DLL-igényét, hiányzókat az exe mellé másol
 tests/test_game.cpp       egységek- és folyamattesztek (X nélkül futtathatók)
 tools/gen_font.py         a src/font.h újragenerálása (DejaVuSans alapján)
 tools/screenshot_main.cpp felület-renderelés PNG-be, X szerver nélkül
 tools/win_stub/windows.h  stub a win32_main.cpp szintaxis-ellenőrzéséhez Linuxon
-tools/check_cbp.py        a Code::Blocks projekt statikus linkelésének ellenőrzése
+tools/check_cbp.py        a Code::Blocks projekt (statikus linkelés + DLL) ellenőrzése
 ```
 
 A logika és a felület teljesen platformfüggetlen; a két platform csak az ablakot

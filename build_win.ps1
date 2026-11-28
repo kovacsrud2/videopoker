@@ -60,15 +60,17 @@ $exe = Join-Path $outDir "videopoker.exe"
 
 $sources = @(
     "src\win32_main.cpp", "src\app_host.cpp", "src\ui.cpp",
-    "src\game.cpp", "src\canvas.cpp", "src\image.cpp"
+    "src\game.cpp", "src\canvas.cpp", "src\image.cpp",
+    "src\cards_loader.cpp"
 )
 
+$staticLinks = @("-static", "-static-libgcc", "-static-libstdc++")
 $gccArgs = @("-std=c++17", "-O2", "-municode", "-Isrc") +
         $sources +
-        @("-o", $exe, "-static", "-static-libgcc", "-static-libstdc++",
-          "-lgdi32", "-luser32", "-lkernel32")
+        @("-o", $exe) + $staticLinks +
+        @("-lgdi32", "-luser32", "-lkernel32")
 
-Write-Host "Forditas..."
+Write-Host "Forditas (jatek)..."
 & $gxx @gccArgs
 if ($LASTEXITCODE -ne 0) {
     Write-Host ""
@@ -76,15 +78,43 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-# A kartyakepek a jatek melle, hogy egyutt lehessen masolni.
-$cardsDst = Join-Path $outDir "cards"
-if (-not (Test-Path $cardsDst)) {
-    Write-Host "Kartyakepek masolasa..."
-    Copy-Item -Recurse -Path (Join-Path $projectDir "cards") -Destination $cardsDst
+# --- A kartyakepek DLL-je (videopoker_cards.dll) ---
+# A kepek a DLL fajl vegere vannak csomagolva, így a jatek mellett csak ez az
+# egy fajl kell (nem kell cards/ mappa).
+Write-Host "Forditas (kartyakepek modulja)..."
+$dll = Join-Path $outDir "videopoker_cards.dll"
+$dllArgs = @("-std=c++17", "-O2", "-Isrc", "-shared") +
+        @("-o", $dll) + $staticLinks + @("src/cards_dll.cpp")
+& $gxx @dllArgs
+if ($LASTEXITCODE -ne 0) {
+    Write-Host ""
+    Write-Host "HIBA: a kartyakepek DLL-je nem fordult le." -ForegroundColor Red
+    exit $LASTEXITCODE
 }
+
+Write-Host "Kartyakepek beagyazasa a DLL-be..."
+$python = Get-Command python -ErrorAction SilentlyContinue
+if (-not $python) { $python = Get-Command python3 -ErrorAction SilentlyContinue }
+if (-not $python) {
+    Write-Host ""
+    Write-Host "HIBA: a kepek beagyazasahoz Python kell (python vagy python3)." -ForegroundColor Red
+    Write-Host "Telepites: winget install -e --id Python.Python.3.12"
+    exit 1
+}
+& $python.Source (Join-Path $projectDir "tools\pack_cards.py") $dll
+if ($LASTEXITCODE -ne 0) {
+    Write-Host ""
+    Write-Host "HIBA: a kepek beagyazasa nem sikerult." -ForegroundColor Red
+    exit $LASTEXITCODE
+}
+
+# A cards/ mappa nem kell, de ártani sem árt: csak akkor masoljuk, ha mar
+# nincs a helyen (a jatek a DLL-t hasznalja elso helyen).
+$cardsDst = Join-Path $outDir "cards"
 
 Write-Host ""
 Write-Host "Kesz: $exe" -ForegroundColor Green
-Write-Host "Inditas: $exe"
+Write-Host "      $dll" -ForegroundColor Green
+Write-Host "Inditas: $exe (a videopoker_cards.dll-nek mellette kell lennie)"
 Write-Host ""
 Write-Host "Az egyenlegek helye: $env:APPDATA\VideoPoker\scores.txt"

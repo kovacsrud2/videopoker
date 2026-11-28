@@ -11,6 +11,7 @@
 #include <string>
 
 #include "canvas.h"
+#include "cards_loader.h"
 #include "game.h"
 #include "ui.h"
 
@@ -84,6 +85,7 @@ class AppHost {
   Assets assets_;
   Canvas canvas_;
   std::string cardsDir_;
+  CardsModule cardsModule_;   // a kártyaképek DLL-je (elsődleges forrás)
   std::string savePath_;
   std::string error_;
   bool resumed_ = false;

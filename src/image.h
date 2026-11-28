@@ -24,6 +24,8 @@ class Image {
   std::vector<unsigned char> bgrx;  // width*height*4
 
   bool loadPng(const std::string& path);
+  // PNG dekódolása memóriából (a kártyaképek beágyazott DLL-ből is jöhetnek).
+  bool decodePng(const std::vector<unsigned char>& data);
   // X11 ZPixmap esetén 0x00RRGGBB a pixel; XImage 32bpp little-endian
   // memóriában B,G,R,0 sorrendet jelent.
   uint32_t pixelAt(int x, int y) const;
