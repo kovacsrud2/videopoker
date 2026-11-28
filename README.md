@@ -111,6 +111,9 @@ cd build && ./videopoker
    új lapokra cseréli, majd kiértékeli a kézit.
 5. **Kiértékelés.** A nyerő kombináció neve és a nyeremény a kártyák alatti
    sávban, a kifizetési táblában pedig az aktuális sor kiemelve jelenik meg.
+   A lenti gomb ekkor **KÖVETKEZŐ** (nyeremény nélkül) vagy **ÚJ OSZTÁS**
+   (sikertelen duplázás után) felirattal aktív — ezzel (vagy Enterrel) indul a
+   következő kör.
 6. **Duplázás.** Ha van nyeremény, a lapok alatti duplázó sávban egy kártya,
    valamint a **PIROS** és **FEKETE** gombok jelennek meg, és **villognak**
    (pulzáló arany kerettel). A tippre a program egy **külön, frissen összekevert
@@ -169,9 +172,13 @@ Az **A-2-3-4-5** sor („wheel”) szintén érvényes sornak számít, de nem R
 |---|---|
 | ![](docs/screenshots/04-nyeremeny-duplazas.jpg) | ![](docs/screenshots/05-sikeres-duplazas.jpg) |
 
-| Sikertelen duplázás – TOVÁBB | Vége a játéknak |
+| Nincs nyerő kéz – KÖVETKEZŐ gomb | Sikertelen duplázás – TOVÁBB |
 |---|---|
-| ![](docs/screenshots/05-sikertelen-duplazas.jpg) | ![](docs/screenshots/06-vege-a-jateknak.jpg) |
+| ![](docs/screenshots/07-kovetkezo-kor.jpg) | ![](docs/screenshots/05-sikertelen-duplazas.jpg) |
+
+| Vége a játéknak |
+|---|
+| ![](docs/screenshots/06-vege-a-jateknak.jpg) |
 
 ## Felépítés
 

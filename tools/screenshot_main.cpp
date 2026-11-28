@@ -210,6 +210,19 @@ int main(int argc, char** argv) {
     writePng(outDir + "/06_vesztett.png", canvas);
   }
 
+  // 6b) nyeremény nélküli kiértékelés - a KÖVETKEZŐ gomb aktív
+  {
+    vp::App app;
+    app.init(&assets, savePath);
+    app.resize(1280, 820);
+    app.demoSetBalance(4500);
+    app.demoStart("Balázs");
+    app.demoSetHand({C(2, 0), C(5, 1), C(8, 2), C(10, 3), C(13, 0)}, 500);
+    app.tick(0.3);
+    app.render(canvas);
+    writePng(outDir + "/06b_nincs_nyeremeny.png", canvas);
+  }
+
   // 7) csőd
   {
     vp::App app;

@@ -344,6 +344,77 @@ static void testGameFlow(Assets& assets) {
 }
 
 // ---------------------------------------------------------------------------
+// A kiértékelés utáni továbblépés a lenti gombbal (regressziós teszt)
+// ---------------------------------------------------------------------------
+static void testNextRoundButtons(Assets& assets) {
+  std::printf("[3b] Következő kör indítása gombbal a kiértékelés után\n");
+  const char* savePath = "build/test_nextround_scores.txt";
+  std::remove(savePath);
+  App app;
+  app.init(&assets, savePath);
+  app.resize(1280, 820);
+  app.onKey('T', "T", false);
+  app.onKey('e', "e", false);
+  app.onKey('s', "s", false);
+  app.onKey('z', "z", false);
+  app.onKey('t', "t", false);
+  app.onKey(0xff0d, "", false);
+  CHECK(app.debugPhase() == Phase::Betting);
+
+  // 1) Nyeremény NÉLKÜLI kiértékelés -> a KÖVETKEZŐ gomb indítja a következő kört
+  {
+    app.demoSetBalance(5000);
+    app.demoSetHand({C(2, 0), C(5, 1), C(8, 2), C(10, 3), C(13, 0)}, 500);
+    CHECK(app.debugResult().kind == HandKind::Nothing);
+    CHECK(app.debugPhase() == Phase::Showdown);
+    CHECK(app.debugWin() == 0);
+    // a lenti gomb ekkor aktív kell legyen, és kattintásra új kört indít
+    app.debugClick(app.debugRects().deal);
+    CHECK(app.debugPhase() == Phase::Betting);
+  }
+
+  // 2) Nyerő kéz -> KÖVETKEZŐ helyett előbb Felír; Felír után Betting
+  {
+    app.demoSetBalance(4000);
+    app.demoSetHand({C(11, 0), C(11, 2), C(11, 1), C(11, 3), C(4, 2)}, 500);
+    CHECK(app.debugWin() > 0);
+    CHECK(app.debugPhase() == Phase::Showdown);
+    long long bal = app.debugBalance();
+    app.debugClick(app.debugRects().collect);
+    CHECK(app.debugPhase() == Phase::Betting);
+    CHECK(app.debugBalance() == bal + 500 * 25);
+  }
+
+  // 3) Sikertelen duplázás -> ÚJ OSZTÁS gomb
+  {
+    app.demoSetBalance(3000);
+    app.demoSetHand({C(14, 3), C(13, 3), C(12, 3), C(11, 3), C(10, 3)}, 500);
+    CHECK(app.debugWin() == 500 * 250);
+    app.demoSetDouble(C(7, 2), 0, false);  // piros lap, de vesztes lett a tipp
+    CHECK(app.debugPhase() == Phase::DoubleLost);
+    app.debugClick(app.debugRects().deal);
+    CHECK(app.debugPhase() == Phase::Betting);
+  }
+
+  // 4) Teljes kör gombokkal: osztás -> csere -> (értékelés) -> következő
+  {
+    app.debugClick(app.debugRects().deal);  // osztás
+    CHECK(app.debugPhase() == Phase::Holding);
+    app.debugClick(app.debugRects().deal);  // csere
+    CHECK(app.debugPhase() == Phase::Showdown);
+    bool hadWin = app.debugWin() > 0;
+    if (hadWin) {
+      app.debugClick(app.debugRects().collect);
+    } else {
+      app.debugClick(app.debugRects().deal);  // KÖVETKEZŐ
+    }
+    CHECK(app.debugPhase() == Phase::Betting);
+  }
+
+  std::remove(savePath);
+}
+
+// ---------------------------------------------------------------------------
 // Csőd és a név letiltása
 // ---------------------------------------------------------------------------
 static void testBankruptcy(Assets& assets) {
@@ -569,6 +640,7 @@ int main() {
   testEvaluation();
   testHelpers();
   testGameFlow(assets);
+  testNextRoundButtons(assets);
   testBankruptcy(assets);
   testRenderSizes(assets);
   testAllCards();

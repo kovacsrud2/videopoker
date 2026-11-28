@@ -191,6 +191,9 @@ class App {
 
   void computeLayout();
   void layoutButtons();   // gombok (találathoz) - nem függ a rendereléstől
+  // A lenti OSZT/CSERE/ÚJ OSZTÁS gomb felirata és aktív állapota.
+  const char* dealLabel() const;
+  bool dealEnabled() const;
   void rebuildScaledCards();
   Rect rectAt(int x0, int y0, int w, int h) const;
   int px(int design) const;

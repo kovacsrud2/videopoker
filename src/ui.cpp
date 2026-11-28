@@ -581,7 +581,13 @@ void App::onMouseUp(int x, int y) {
         startRound();
       } else if (phase_ == Phase::Holding) {
         redeal();
+      } else if (phase_ == Phase::Showdown) {
+        // nyeremény nélkül: új kör (nyereménynél előbb a Felír / duplázás jön)
+        if (winAmount_ <= 0) primaryAction();
+      } else if (phase_ == Phase::DoubleLost) {
+        primaryAction();
       }
+      // DoubleWon: előbb a FELÍR gombot kell megnyomni, ezért itt nincs hatás
       break;
     case Btn::Red:
     case Btn::Black: {
@@ -1073,8 +1079,10 @@ void App::drawButton(Canvas& c, const Rect& r, const std::string& label, Color b
                     enabled ? blendColor(kWhite, base, 0.35) : rgb(70, 78, 96),
                     std::max(1, px(1)));
   Color textCol = enabled ? kWhite : rgb(150, 156, 172);
-  const BitmapFont& f = font(small ? 19 : 25);
-  c.drawTextCentered(f, r, label, textCol, px(1) > 0 ? 1 : 0);
+  int size = small ? 19 : 25;
+  // ha a felirat nem fér ki, kisebb betűméret
+  while (size > 14 && c.textWidth(font(size), label) > r.w - px(16)) size -= 3;
+  c.drawTextCentered(font(size), r, label, textCol, 0);
 }
 
 void App::drawBottomBar(Canvas& c) {
@@ -1086,9 +1094,12 @@ void App::drawBottomBar(Canvas& c) {
   switch (phase_) {
     case Phase::Betting: hint = "kattints az összegre a beírásához  •  Enter: osztás"; break;
     case Phase::Holding: hint = "1-5: tartás  •  Enter: csere"; break;
-    case Phase::Showdown: hint = "Piros / Fekete = duplázás  •  Felír = egyenleghez"; break;
+    case Phase::Showdown:
+      hint = winAmount_ > 0 ? "Piros / Fekete = duplázás  •  Felír = egyenleghez"
+                            : "a KÖVETKEZŐ gombbal (vagy Enterrel) jön az új kör";
+      break;
     case Phase::DoubleWon: hint = "Felír = a nyeremény hozzáadása az egyenleghez"; break;
-    case Phase::DoubleLost: hint = "Enter: új kör"; break;
+    case Phase::DoubleLost: hint = "az ÚJ OSZTÁS gombbal (vagy Enterrel) jön a következő kör"; break;
     default: break;
   }
   c.drawTextRight(font(15), L_.bottomBar.x + L_.bottomBar.w - px(18),
@@ -1138,13 +1149,14 @@ void App::drawBottomBar(Canvas& c) {
                        on ? kInk : (betting ? kWhite : rgb(124, 134, 156)));
   }
 
-  // OSZT / CSERE gomb
+  // OSZT / CSERE / KÖVETKEZŐ / ÚJ OSZTÁS gomb
   {
-    Rect r = L_.dealBtn;
-    bool canDeal = betting || phase_ == Phase::Holding;
-    const char* label = phase_ == Phase::Holding ? "CSERE" : "OSZT";
-    drawButton(c, r, label, kGoldDark, canDeal, betting && bet_ > 0, false);
+    bool enabled = dealEnabled();
+    const char* label = dealLabel();
+    drawButton(c, L_.dealBtn, label, kGoldDark, enabled,
+               phase_ == Phase::Betting && bet_ > 0, false);
   }
+
 
 }
 
@@ -1320,7 +1332,13 @@ void App::layoutButtons() {
     for (int i = 0; i < 4; ++i)
       buttons_.push_back({static_cast<Btn>(static_cast<int>(Btn::Preset100) + i),
                           L_.preset[i], phase_ == Phase::Betting, true});
-    buttons_.push_back({Btn::Deal, L_.dealBtn, true, true});
+  }
+  // Az OSZT / CSERE / ÚJ OSZTÁS gomb a kiértékelés és a duplázás után is aktív,
+  // hogy a következő kört gombbal is el lehessen indítani (nem csak Enterrel).
+  if (phase_ == Phase::Betting || phase_ == Phase::Holding ||
+      phase_ == Phase::Showdown || phase_ == Phase::DoubleWon ||
+      phase_ == Phase::DoubleLost) {
+    buttons_.push_back({Btn::Deal, L_.dealBtn, dealEnabled(), true});
   }
   if (phase_ == Phase::Showdown || phase_ == Phase::DoubleWon ||
       phase_ == Phase::DoubleLost) {
@@ -1341,6 +1359,27 @@ void App::layoutButtons() {
     Rect field = L_.nameField;
     Rect startBtn{field.x + px(112), field.y + px(88), field.w - px(224), px(54)};
     buttons_.push_back({Btn::Deal, startBtn, true, true});
+  }
+}
+
+const char* App::dealLabel() const {
+  switch (phase_) {
+    case Phase::Holding: return "CSERE";
+    case Phase::Showdown: return "KÖVETKEZŐ";
+    case Phase::DoubleWon:
+    case Phase::DoubleLost: return "ÚJ OSZTÁS";
+    default: return "OSZT";
+  }
+}
+
+bool App::dealEnabled() const {
+  switch (phase_) {
+    case Phase::Betting: return balance_ > 0 && bet_ > 0;
+    case Phase::Holding: return true;
+    case Phase::Showdown: return winAmount_ <= 0;   // nyereménynél előbb Felír
+    case Phase::DoubleLost: return true;
+    case Phase::DoubleWon: return false;            // előbb Felír
+    default: return false;
   }
 }
 
