@@ -61,6 +61,33 @@ Az egyenlegek helye: `%APPDATA%\VideoPoker\scores.txt`.
 > saját gépen fordított, aláíratlan programnál normális: *További információ →
 > Futtatás mindenképp*.
 
+### Ha az exe önálló indításakor hiányzó DLL-t jelez
+
+Jellemző hibaüzenet: *„A program nem indítható, mert a számítógépről hiányzik a
+libgcc_s_seh-1.dll”* — miközben a Code::Blocksból indítva minden rendben van.
+
+Ennek oka, hogy a Code::Blocks a saját MinGW `bin` mappáját teszi a PATH-ba, így
+a DLL-eket ott találja meg; dupla kattintással viszont nincs, aki megkeresse.
+
+**A megoldás a statikus linkelés**: a `videopoker.cbp` Debug és Release célja is
+tartalmazza a `-static -static-libgcc -static-libstdc++` kapcsolókat (a
+`build_win.ps1` / `build_win.bat` szintén), így az exe nem igényel külső DLL-t.
+
+1. Nyisd meg újra a projektet (a régi `.cbp`-t a `git pull` frissíti), majd
+   **Ctrl+F11** (Rebuild) — a régi exe-t teljesen újraépíti. Fontos a *Rebuild*,
+   mert a sima *Build* nem linkel újra, ha az objektumfájlok már készen vannak.
+2. Ezután a `bin\Debug\videopoker.exe` (és a `bin\Release\`) önmagában is fut.
+
+Ha valamiért mégsem: a repóban van egy ellenőrző/másoló script:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File check_dlls.ps1
+```
+
+Kiírja, mely DLL-eket igényli az exe, és ha megtalálja a MinGW mappát, a
+hiányzókat az exe mellé másolja (gyors kerülőút; a statikus build a tiszta
+megoldás).
+
 ## Linux – fordítás és futtatás
 
 ```bash
@@ -209,10 +236,12 @@ src/x11.h                 a szükséges Xlib deklarációk (fejléc nélkül)
 src/main.cpp              Linux/X11: ablak, eseményhurok, XPutImage
 videopoker.cbp            Code::Blocks projekt (Windows, MinGW) - F9-cel fordul
 build_win.ps1, .bat       Windows-os fordítás (MinGW-w64), dist\videopoker.exe
+check_dlls.ps1            ellenőrzi az exe DLL-igényét, hiányzókat az exe mellé másol
 tests/test_game.cpp       egységek- és folyamattesztek (X nélkül futtathatók)
 tools/gen_font.py         a src/font.h újragenerálása (DejaVuSans alapján)
 tools/screenshot_main.cpp felület-renderelés PNG-be, X szerver nélkül
 tools/win_stub/windows.h  stub a win32_main.cpp szintaxis-ellenőrzéséhez Linuxon
+tools/check_cbp.py        a Code::Blocks projekt statikus linkelésének ellenőrzése
 ```
 
 A logika és a felület teljesen platformfüggetlen; a két platform csak az ablakot

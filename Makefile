@@ -47,8 +47,13 @@ CORE_SRCS := src/app_host.cpp src/ui.cpp src/game.cpp src/canvas.cpp src/image.c
 $(TEST_BIN): $(TEST_SRC) $(CORE_SRCS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) $(TEST_SRC) $(CORE_SRCS) -o $@
 
-test: $(TEST_BIN)
+test: $(TEST_BIN) cbp-check
 	./$(TEST_BIN)
+
+# A Code::Blocks projekt minden célja statikusan linkeljen, különben az exe
+# önálló indításakor hiányzó MinGW-s DLL-eket jelez (libgcc_s_seh-1.dll).
+cbp-check:
+	@python3 tools/check_cbp.py videopoker.cbp
 
 $(SCREEN_BIN): tools/screenshot_main.cpp $(CORE_SRCS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) tools/screenshot_main.cpp $(CORE_SRCS) \
