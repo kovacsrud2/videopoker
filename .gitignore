@@ -42,12 +42,15 @@
 [Bb]uild/
 [Bb]uild-*/
 cmake-build-*/
+# Windows-os fordítás kimenete
+dist/
 
 # CMake generated files
 CMakeFiles/
 CMakeCache.txt
 cmake_install.cmake
-Makefile
+# (a projekt saját Makefile-ja kell a verziókezelésbe)
+/Makefile.cmake
 install_manifest.txt
 compile_commands.json
 
@@ -63,6 +66,15 @@ vcpkg_installed/
 # debug information files
 *.dwo
 
+# generalt eroforras (a cards/*.png-bol all elo, nem verziokovetett)
+videopoker_cards_dll/cards.blob
+videopoker_cards_dll/cards_res.o
+videopoker_cards_dll/*.res
+
 # test output & cache
 Testing/
 .cache/
+
+# a játék által írt mentés (ha nem a HOME-ba kerül)
+videopoker_scores.txt
+__pycache__/

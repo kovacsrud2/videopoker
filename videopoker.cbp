@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<!--
+  Video Póker - Code::Blocks projekt (Windows, MinGW)
+
+  Használat:
+    1) Code::Blocks -> File -> Open... -> ez a fájl (videopoker.cbp)
+    2) Build -> Build and run (F9)
+
+  A projekt a MinGW 64 bites fordítót keresi (Code::Blocks alapértelmezett
+  beállítása Windowson). Ha nincs ilyen, vagy 32 bites MinGW-t telepítettél:
+     Settings -> Compiler... -> Toolchain executables
+  és állítsd be a saját MinGW mappáját.
+
+  A kimenet: bin\Release\videopoker.exe ; a játék a cards\ mappát a saját
+  könyvtárában, a munkakönyvtárban vagy a szülőkönyvtárban keresi, ezért a
+  futtatáskor a munkakönyvtárat a projekt gyökerére állítjuk.
+-->
+<CodeBlocks_project_file>
+	<FileVersion major="1" minor="6" />
+	<Project>
+		<Option title="Video Poker" />
+		<Option pch_mode="2" />
+		<Option compiler="gcc" />
+		<Build>
+			<Target title="Debug">
+				<Option output="bin\Debug\videopoker" prefix_auto="1" extension_auto="1" />
+				<Option object_output="obj\Debug" />
+				<Option type="1" />
+				<Option compiler="gcc" />
+				<Compiler>
+					<Add option="-g" />
+					<Add option="-DDEBUG" />
+				</Compiler>
+				<Linker>
+					<Add option="-static" />
+					<Add option="-static-libgcc" />
+					<Add option="-static-libstdc++" />
+					<Add library="gdi32" />
+					<Add library="user32" />
+					<Add library="kernel32" />
+				</Linker>
+				<ExtraCommands>
+					<Add before="" />
+					<Add after="cmd /c build_cards_resource.bat Debug" />
+					<Mode after="always" />
+				</ExtraCommands>
+			</Target>
+			<Target title="Release">
+				<Option output="bin\Release\videopoker" prefix_auto="1" extension_auto="1" />
+				<Option object_output="obj\Release" />
+				<Option type="0" />
+				<Option compiler="gcc" />
+				<Compiler>
+					<Add option="-O2" />
+					<Add option="-Wno-unused-parameter" />
+				</Compiler>
+				<Linker>
+					<Add option="-static" />
+					<Add option="-static-libgcc" />
+					<Add option="-static-libstdc++" />
+					<Add library="gdi32" />
+					<Add library="user32" />
+					<Add library="kernel32" />
+				</Linker>
+				<ExtraCommands>
+					<Add before="" />
+					<Add after="cmd /c build_cards_resource.bat Release" />
+					<Mode after="always" />
+				</ExtraCommands>
+			</Target>
+		</Build>
+		<Compiler>
+			<Add option="-std=c++17" />
+			<Add option="-Wall" />
+			<Add option="-Wextra" />
+			<Add option="-Isrc" />
+		</Compiler>
+		<Unit filename="src\win32_main.cpp" />
+		<Unit filename="src\app_host.cpp" />
+		<Unit filename="src\app_host.h" />
+		<Unit filename="src\canvas.cpp" />
+		<Unit filename="src\canvas.h" />
+		<Unit filename="src\font.h" />
+		<Unit filename="src\game.cpp" />
+		<Unit filename="src\game.h" />
+		<Unit filename="src\cards_dll.cpp">
+			<Option compilerVar="CPP" />
+			<Option target="none" />
+		</Unit>
+		<Unit filename="src\cards_dll.h" />
+		<Unit filename="src\cards_loader.cpp" />
+		<Unit filename="src\cards_loader.h" />
+		<Unit filename="src\image.cpp" />
+		<Unit filename="src\image.h" />
+		<Unit filename="src\platform.h" />
+		<Unit filename="src\secure_store.cpp" />
+		<Unit filename="src\secure_store.h" />
+		<Unit filename="src\x11.h" />
+		<Unit filename="src\main.cpp">
+			<Option target="none" />
+		</Unit>
+		<Unit filename="src\ui.cpp" />
+		<Unit filename="src\ui.h" />
+		<Extensions>
+			<code_completion />
+			<debugger />
+		</Extensions>
+	</Project>
+</CodeBlocks_project_file>

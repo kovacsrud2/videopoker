@@ -1,0 +1,43 @@
+// GENERÁLT FÁJL - ne szerkeszd kézzel!
+// Készült: python3 tools/pack_cards.py (a cards/*.png fájlokból)
+//
+// A kártyaképek csomagja RCDATA erőforrásként (azonosító: 3000),
+// valamint a modul verzióinformációja. A windres ezt a DLL erőforrás-
+// szekciójába fordítja, így a DLL szerkezete teljesen szokásos.
+
+#include <winver.h>
+
+3000 RCDATA "cards.blob"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 1,0,0,0
+ PRODUCTVERSION 1,0,0,0
+ FILEFLAGSMASK 0x3fL
+#ifdef _DEBUG
+ FILEFLAGS VS_FF_DEBUG
+#else
+ FILEFLAGS 0x0L
+#endif
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Video Poker"
+            VALUE "FileDescription", "Video Poker - beagyazott kartyakepek modulja"
+            VALUE "FileVersion", "1.0.0.0"
+            VALUE "InternalName", "videopoker_cards"
+            VALUE "LegalCopyright", "Sajat fejlesztesu jatek - kartyakepek"
+            VALUE "OriginalFilename", "videopoker_cards.dll"
+            VALUE "ProductName", "Video Poker - kartyakepek"
+            VALUE "ProductVersion", "1.0.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
