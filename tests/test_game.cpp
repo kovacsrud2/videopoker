@@ -55,8 +55,18 @@ static CardsModule& testModule() {
 }
 
 static bool loadTestAssets(Assets& assets) {
+  // 1) a tesztprogramba ágyazott csomag (mint a játékban)
+  static EmbeddedCards embedded;
+  static bool embeddedTried = false;
+  if (!embeddedTried) {
+    embeddedTried = true;
+    embedded.loadFromSelf();
+  }
+  if (embedded.found && assets.loadFromEmbedded(embedded)) return true;
+  // 2) külön DLL/.so
   CardsModule& module = testModule();
   if (module.isLoaded() && assets.loadFromModule(module)) return true;
+  // 3) cards/ mappa
   assets.load("cards");
   return assets.loaded;
 }
@@ -1069,19 +1079,10 @@ static void testEmbeddedCards() {
 }
 
 int main() {
-  // A kártyák elsődleges forrása a modul (videopoker_cards.dll / .so), ahogy a
-  // játékban is; a cards/ mappa csak tartalék (pl. fejlesztés közben).
+  // A kártyák forrása ugyanaz, mint a játékban: első helyen a tesztprogramba
+  // ágyazott csomag, aztán a külön DLL (.so), végül a cards/ mappa.
   Assets assets;
-  CardsModule module;
-#ifdef _WIN32
-  const char* moduleName = "build\\videopoker_cards.dll";
-#else
-  const char* moduleName = "build/libvideopoker_cards.so";
-#endif
-  bool haveModule = fileExists(moduleName) && module.load("build") &&
-                    assets.loadFromModule(module);
-  if (!haveModule) assets.load("cards");
-  if (!assets.loaded) {
+  if (!loadTestAssets(assets)) {
     std::printf("HIBA: a kártyák nem tölthetők be (%s)\n", assets.error.c_str());
     return 2;
   }
