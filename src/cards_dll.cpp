@@ -27,7 +27,7 @@
 
 namespace {
 
-// A csomag leírója a DLL fájl végén (a fájl utolsó 24 bájtja).
+// A csomag leírója az RCDATA erőforrás-blokk elején.
 struct PackFooter {
   char magic[8];        // "VPCDPACK"
   uint32_t version;     // 1
@@ -42,56 +42,64 @@ struct PackEntry {
   uint32_t size;
 };
 
-const unsigned char* gFileBase = nullptr;   // a beolvasott DLL fájl (memóriában)
-size_t gFileSize = 0;
 const PackEntry* gEntries = nullptr;
 uint32_t gCount = 0;
 
-// A DLL saját fájljának megkeresése és beolvasása a memóriába.
+// A csomag előkeresése.
 //
-// FONTOS: szándékosan NEM memóriába mappeljük a fájlt (MapViewOfFile), mert a
-// leképezés életben tartja a lemezen lévő DLL-t, és a Windows ilyenkor nem
-// engedi felülírni a következő buildnél ("cannot open output file ...
-// Permission denied"). Egy egyszerű beolvasás után a fájl azonnal bezárul,
-// így a DLL bármikor újraépíthető, akár fut a játék.
+// A blokk formátuma (mindkét platformon ugyanaz):
+//     [PackFooter][bejegyzéstábla][PNG-k]
+// az eltolások a blokk elejétől számítanak.
+//
+// Windowson a blokk a DLL **erőforrás-szekciójában** van (RCDATA 3000), amit a
+// tools/pack_cards.py ír .res fájlba, a windres pedig a DLL-be fordít. Ez a
+// szokásos helye a beágyazott adatoknak: a DLL szerkezete teljesen normális
+// (nincs a fájl végére fűzött idegen blokk), ezért a vírusirtók heurisztikája
+// sem jelez.
+//
+// Linuxon (fejlesztés) nincs erőforrás, ezért ott a .so végén van a blokk,
+// utána a blokk mérete (uint64) - a formátum belül ugyanaz.
+const unsigned char* gBlockBase = nullptr;
+size_t gBlockSize = 0;
+
+bool parseBlock(const unsigned char* base, size_t size) {
+  if (!base || size < sizeof(PackFooter)) return false;
+  const PackFooter* footer = reinterpret_cast<const PackFooter*>(base);
+  for (int i = 0; i < 8; ++i)
+    if (footer->magic[i] != VP_CARDS_PACK_MAGIC[i]) return false;
+  if (footer->version != VP_CARDS_DLL_VERSION) return false;
+  if (footer->count == 0 || footer->count > 512) return false;
+  if (footer->tableOffset < sizeof(PackFooter) ||
+      footer->tableOffset > size)
+    return false;
+  if (footer->tableOffset + footer->count * sizeof(PackEntry) > size)
+    return false;
+  gEntries = reinterpret_cast<const PackEntry*>(base + footer->tableOffset);
+  gCount = footer->count;
+  gBlockBase = base;
+  gBlockSize = size;
+  return true;
+}
+
 bool openSelf() {
 #ifdef _WIN32
   HMODULE self = nullptr;
-  // A saját modulunk címéről kérjük le a fájl nevét.
   if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                           reinterpret_cast<LPCWSTR>(&openSelf), &self))
     return false;
-  wchar_t path[MAX_PATH * 4];
-  DWORD n = GetModuleFileNameW(self, path,
-                               static_cast<DWORD>(sizeof(path) / sizeof(path[0])));
-  if (n == 0 || n >= sizeof(path) / sizeof(path[0])) return false;
-
-  // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE: mások is
-  // hozzáférhetnek (a linker is felülírhatja).
-  HANDLE file = CreateFileW(path, GENERIC_READ,
-                            FILE_SHARE_READ | FILE_SHARE_WRITE |
-                                FILE_SHARE_DELETE,
-                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
-                            nullptr);
-  if (file == INVALID_HANDLE_VALUE) return false;
-  LARGE_INTEGER size;
-  if (!GetFileSizeEx(file, &size) || size.QuadPart <= 0 ||
-      size.QuadPart > (64LL << 20)) {   // ésszerű felső korlát (64 MB)
-    CloseHandle(file);
-    return false;
-  }
-  unsigned char* buffer = new unsigned char[static_cast<size_t>(size.QuadPart)];
-  DWORD got = 0;
-  BOOL ok = ReadFile(file, buffer, static_cast<DWORD>(size.QuadPart), &got,
-                     nullptr);
-  CloseHandle(file);                    // itt már nincs nyitva a fájl
-  if (!ok || got != static_cast<DWORD>(size.QuadPart)) {
-    delete[] buffer;
-    return false;
-  }
-  gFileBase = buffer;
-  gFileSize = static_cast<size_t>(size.QuadPart);
+  // Az erőforrás a modul saját címterében van - fájlt sem kell nyitni.
+  HRSRC res = FindResourceW(self, MAKEINTRESOURCEW(VP_CARDS_PACK_RESOURCE),
+                            MAKEINTRESOURCEW(10) /* RT_RCDATA */);
+  if (!res) return false;
+  const DWORD size = SizeofResource(self, res);
+  if (size < sizeof(PackFooter)) return false;
+  HGLOBAL handle = LoadResource(self, res);
+  if (!handle) return false;
+  const void* data = LockResource(handle);
+  if (!data) return false;
+  return parseBlock(static_cast<const unsigned char*>(data),
+                    static_cast<size_t>(size));
 #else
   Dl_info info;
   if (!dladdr(reinterpret_cast<void*>(&openSelf), &info) || !info.dli_fname)
@@ -112,23 +120,25 @@ bool openSelf() {
     delete[] buffer;
     return false;
   }
-  gFileBase = buffer;
-  gFileSize = static_cast<size_t>(sz);
-#endif
-
-  if (gFileSize < sizeof(PackFooter)) return false;
-  const PackFooter* footer = reinterpret_cast<const PackFooter*>(
-      gFileBase + gFileSize - sizeof(PackFooter));
-  for (int i = 0; i < 8; ++i)
-    if (footer->magic[i] != VP_CARDS_PACK_MAGIC[i]) return false;
-  if (footer->version != VP_CARDS_DLL_VERSION) return false;
-  if (footer->tableOffset > gFileSize) return false;
-  if (footer->count > 512) return false;
-  if (footer->tableOffset + footer->count * sizeof(PackEntry) > gFileSize)
+  if (static_cast<size_t>(sz) < sizeof(PackFooter) + sizeof(uint64_t)) {
+    delete[] buffer;
     return false;
-  gEntries = reinterpret_cast<const PackEntry*>(gFileBase + footer->tableOffset);
-  gCount = footer->count;
-  return gCount > 0;
+  }
+  uint64_t blockSize = 0;
+  for (int i = 0; i < 8; ++i)
+    blockSize |= static_cast<uint64_t>(buffer[sz - 8 + i]) << (8 * i);
+  if (blockSize == 0 || blockSize > static_cast<uint64_t>(sz) - 8) {
+    delete[] buffer;
+    return false;
+  }
+  const unsigned char* base = buffer + (static_cast<size_t>(sz) - 8) -
+                              static_cast<size_t>(blockSize);
+  if (!parseBlock(base, static_cast<size_t>(blockSize))) {
+    delete[] buffer;
+    return false;
+  }
+  return true;
+#endif
 }
 
 // A csomag beolvasása egyszer, az első kéréskor.
@@ -168,8 +178,8 @@ int VP_CARDS_CALL vp_cards_read(int i, const unsigned char** data,
       i >= static_cast<int>(gCount))
     return -1;
   const PackEntry& e = gEntries[i];
-  if (static_cast<size_t>(e.offset) + e.size > gFileSize) return -1;
-  *data = gFileBase + e.offset;
+  if (static_cast<size_t>(e.offset) + e.size > gBlockSize) return -1;
+  *data = gBlockBase + e.offset;
   *size = e.size;
   return 0;
 }

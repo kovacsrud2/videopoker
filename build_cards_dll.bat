@@ -62,17 +62,7 @@ if exist %DLL% (
   )
 )
 
-%CXX% -std=c++17 -O2 -Isrc -shared ^
-  src\cards_dll.cpp -o %DLL% ^
-  -static -static-libgcc -static-libstdc++
-
-if errorlevel 1 (
-  echo.
-  echo HIBA: a kartyakepek DLL-je nem fordult le.
-  exit /b 1
-)
-
-rem A kepek beagyazasa a DLL vegere (Python kell hozza)
+rem --- 1) az eroforras-forras eloallitasa (Python) ---
 set PY=
 where python >nul 2>nul && set PY=python
 if not defined PY (
@@ -83,10 +73,42 @@ if not defined PY (
   echo Telepites: winget install -e --id Python.Python.3.12
   exit /b 1
 )
-
-%PY% tools\pack_cards.py %DLL%
+%PY% tools\pack_cards.py --rc
 if errorlevel 1 (
-  echo HIBA: a kepek beagyazasa nem sikerult.
+  echo HIBA: az eroforras-forras eloallitasa nem sikerult.
+  exit /b 1
+)
+
+rem --- 2) a .rc -> .o (windres) ---
+set WINDRES=windres
+where windres >nul 2>nul
+if errorlevel 1 (
+  for %%D in (
+    "C:\Program Files\CodeBlocks\MinGW\bin"
+    "C:\Program Files (x86)\CodeBlocks\MinGW\bin"
+    "C:\Program Files\CodeBlocks\MinGW64\bin"
+  ) do (
+    if exist "%%~D\windres.exe" set WINDRES="%%~D\windres.exe"
+  )
+)
+echo Eroforras forditasa (windres)...
+%WINDRES% -I videopoker_cards_dll videopoker_cards_dll\cards.rc ^
+  videopoker_cards_dll\cards_res.o
+if errorlevel 1 (
+  echo.
+  echo HIBA: a windres nem forditotta le a cards.rc-t.
+  echo Ha a windres nincs a PATH-ban, allitsd be a Code::Blocks MinGW bin mappajat.
+  exit /b 1
+)
+
+rem --- 3) a DLL linkelese az eroforras-objektummal ---
+%CXX% -std=c++17 -O2 -Isrc -shared ^
+  src\cards_dll.cpp videopoker_cards_dll\cards_res.o -o %DLL% ^
+  -static -static-libgcc -static-libstdc++
+
+if errorlevel 1 (
+  echo.
+  echo HIBA: a kartyakepek DLL-je nem linkelheto az eroforrassal.
   exit /b 1
 )
 

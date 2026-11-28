@@ -28,8 +28,10 @@
 #define VP_CARDS_FN_INDEX "vp_cards_index"
 #define VP_CARDS_FN_READ "vp_cards_read"
 
-// A csomag lezáró „mágiája” (a DLL fájl utolsó 24 bájtja).
+// A csomag azonosítója. A .res (erőforrás) fájlbeli RCDATA blokk elején áll,
+// a DLL pedig az erőforrásból olvassa (nem a fájl végéről).
 #define VP_CARDS_PACK_MAGIC "VPCDPACK"
+#define VP_CARDS_PACK_RESOURCE 3000   // az RCDATA erőforrás azonosítója
 
 // Windows-on __declspec/__cdecl kell; a Linux-os szintaxis-ellenőrzéshez
 // (stub windows.h, -DVP_NO_DECLSPEC) ezek nélkül is fordulnia kell.

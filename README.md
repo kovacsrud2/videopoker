@@ -103,8 +103,10 @@ megoldás).
 ### A kártyaképek: `videopoker_cards.dll`
 
 A kártyaképek nem külön `cards/` mappában, hanem a **`videopoker_cards.dll`**
-fájlban vannak az exe mellett. A DLL a képeket a saját fájljába csomagolva
-tartalmazza (a PNG-k bájtjai változatlanul, a fájl végén), ezért:
+fájlban vannak az exe mellett. A DLL a képeket **erőforrás-szekciójában**
+tartalmazza (`RCDATA` erőforrás, a PNG-k bájtjai változatlanul), verzió-
+információval együtt — pontosan úgy, ahogy a rendes Windows-programok az
+ikonjaikat és szövegeiket. Ezért:
 
 * a programhoz **két fájl** kell: `videopoker.exe` + `videopoker_cards.dll`;
 * nem lehet elrontani a mappa nevét vagy elfelejteni a másolást;
@@ -115,12 +117,26 @@ tartalmazza (a PNG-k bájtjai változatlanul, a fájl végén), ezért:
 A kártyaképek cseréje: tedd az új PNG-ket a `cards/` mappába, majd
 
 ```powershell
-# a DLL újraépítése és a képek becsomagolása
+# a DLL újraépítése (erőforrás + windres + linkelés)
 build_cards_dll.bat Release
-# vagy parancssorból:
-g++ -std=c++17 -O2 -Isrc -shared src\cards_dll.cpp -o videopoker_cards.dll
-python tools\pack_cards.py videopoker_cards.dll
 ```
+
+Kézzel ugyanez:
+
+```powershell
+python tools\pack_cards.py --rc
+windres -I videopoker_cards_dll videopoker_cards_dll\cards.rc videopoker_cards_dll\cards_res.o
+g++ -std=c++17 -O2 -Isrc -shared src\cards_dll.cpp videopoker_cards_dll\cards_res.o ^
+    -o videopoker_cards.dll -static -static-libgcc -static-libstdc++
+```
+
+> **Vírusirtó-hamis pozitív?** A korábbi változat a DLL **fájl végére** fűzte a
+> képadatot, ami a heurisztikus vírusirtóknak gyanús minta (pl.
+> *Gen:Variant.Tedy*). Már nem ez a helyzet: a képek RCDATA erőforrásként a DLL
+> erőforrás-szekciójában vannak, és a DLL-nek van verzióinformációja. Friss
+> build után (Ctrl+F11) a karanténba helyezett fájl pótolható; ha az antivírus
+> a **régi** DLL-re emlékszik, állítsd vissza a karanténból vagy töröld a
+> `bin\Debug` mappát, majd építs újat.
 
 > **Ha a build „cannot open output file ... Permission denied” hibát ad** a
 > `videopoker_cards.dll`-re: a játék még fut (a Windows a futó programhoz
@@ -287,7 +303,8 @@ build_win.ps1, .bat       Windows-os fordítás (MinGW-w64), dist\videopoker.exe
 build_cards_dll.bat       a kártyaképek DLL-jének építése (Code::Blocks post-build)
 src/cards_dll.h/.cpp      a kártyaképeket tartalmazó DLL (videopoker_cards.dll)
 src/cards_loader.h/.cpp   a DLL futásidejű betöltése (tartalék: cards/ mappa)
-tools/pack_cards.py       a PNG-k becsomagolása a DLL végére (+ --check, --info)
+tools/pack_cards.py       a PNG-k erőforrás-forrása (.rc + .blob), --check, --info
+videopoker_cards_dll/cards.rc  generált erőforrás-leírás (RCDATA + VERSIONINFO)
 check_dlls.ps1            ellenőrzi az exe DLL-igényét, hiányzókat az exe mellé másol
 tests/test_game.cpp       egységek- és folyamattesztek (X nélkül futtathatók)
 tools/gen_font.py         a src/font.h újragenerálása (DejaVuSans alapján)

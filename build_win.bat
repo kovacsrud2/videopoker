@@ -41,7 +41,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-rem --- A kartyakepek DLL-je: a kepek a DLL fajl vegere csomagolva ---
+rem --- A kartyakepek DLL-je: a kepek a DLL eroforras-szekciojaban ---
 set DLL=%OUTDIR%\videopoker_cards.dll
 
 rem Futó jatek zarolhatja a DLL-t: bezarjuk, hogy ujraepulhessen.
@@ -51,18 +51,8 @@ if not errorlevel 1 (
   taskkill /IM videopoker.exe /F >nul 2>nul
   timeout /t 1 /nobreak >nul
 )
-echo Forditas (kartyakepek modulja)...
-%CXX% -std=c++17 -O2 -Isrc -shared ^
-  src\cards_dll.cpp -o %DLL% ^
-  -static -static-libgcc -static-libstdc++
-
-if errorlevel 1 (
-  echo.
-  echo HIBA: a kartyakepek DLL-je nem fordult le.
-  exit /b 1
-)
-
-echo Kartyakepek beagyazasa a DLL-be...
+rem --- 1) az eroforras-forras (Python) ---
+echo Kartyakepek beagyazasa eroforrasba...
 set PY=
 where python >nul 2>nul && set PY=python
 if not defined PY (
@@ -74,10 +64,31 @@ if not defined PY (
   echo Telepites: winget install -e --id Python.Python.3.12
   exit /b 1
 )
-%PY% tools\pack_cards.py %DLL%
+%PY% tools\pack_cards.py --rc
 if errorlevel 1 (
   echo.
-  echo HIBA: a kepek beagyazasa nem sikerult.
+  echo HIBA: az eroforras-forras eloallitasa nem sikerult.
+  exit /b 1
+)
+
+rem --- 2) windres ---
+echo Eroforras forditasa (windres)...
+windres -I videopoker_cards_dll videopoker_cards_dll\cards.rc ^
+  videopoker_cards_dll\cards_res.o
+if errorlevel 1 (
+  echo.
+  echo HIBA: a windres nem forditotta le a cards.rc-t.
+  exit /b 1
+)
+
+rem --- 3) a DLL linkelese az eroforras-objektummal ---
+%CXX% -std=c++17 -O2 -Isrc -shared ^
+  src\cards_dll.cpp videopoker_cards_dll\cards_res.o -o %DLL% ^
+  -static -static-libgcc -static-libstdc++
+
+if errorlevel 1 (
+  echo.
+  echo HIBA: a kartyakepek DLL-je nem linkelheto.
   exit /b 1
 )
 
@@ -85,6 +96,4 @@ echo.
 echo Kesz: %EXE%
 echo       %DLL%
 echo Inditas: %EXE% (a videopoker_cards.dll-nek mellette kell lennie)
-echo.
-echo A jatek az APPDATA\VideoPoker mappaban menti az egyenlegeket.
 endlocal

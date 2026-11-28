@@ -92,18 +92,8 @@ if ($running) {
     Start-Sleep -Milliseconds 800
 }
 
-Write-Host "Forditas (kartyakepek modulja)..."
+Write-Host "Kartyakepek beagyazasa eroforrasba..."
 $dll = Join-Path $outDir "videopoker_cards.dll"
-$dllArgs = @("-std=c++17", "-O2", "-Isrc", "-shared") +
-        @("-o", $dll) + $staticLinks + @("src/cards_dll.cpp")
-& $gxx @dllArgs
-if ($LASTEXITCODE -ne 0) {
-    Write-Host ""
-    Write-Host "HIBA: a kartyakepek DLL-je nem fordult le." -ForegroundColor Red
-    exit $LASTEXITCODE
-}
-
-Write-Host "Kartyakepek beagyazasa a DLL-be..."
 $python = Get-Command python -ErrorAction SilentlyContinue
 if (-not $python) { $python = Get-Command python3 -ErrorAction SilentlyContinue }
 if (-not $python) {
@@ -112,18 +102,45 @@ if (-not $python) {
     Write-Host "Telepites: winget install -e --id Python.Python.3.12"
     exit 1
 }
-& $python.Source (Join-Path $projectDir "tools\pack_cards.py") $dll
-if ($LASTEXITCODE -ne 0) {
+& $python.Source (Join-Path $projectDir "tools\pack_cards.py") --rc
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+# A .rc-t a windres forditja eroforras-objektumma (a MinGW binutils resze).
+$windres = Get-Command windres -ErrorAction SilentlyContinue
+if (-not $windres -and $env:GCC_BIN) {
+    $cand = Join-Path $env:GCC_BIN "windres.exe"
+    if (Test-Path $cand) { $windres = Get-Item $cand }
+}
+if (-not $windres) {
     Write-Host ""
-    Write-Host "HIBA: a kepek beagyazasa nem sikerult." -ForegroundColor Red
+    Write-Host "HIBA: nem talalhato a windres (a MinGW resze)." -ForegroundColor Red
+    Write-Host "Allitsd be a GCC_BIN valtozot a MinGW bin mappajara."
+    exit 1
+}
+
+Write-Host "Eroforras forditasa (windres)..."
+& $windres.Source -I (Join-Path $projectDir "videopoker_cards_dll") `
+    (Join-Path $projectDir "videopoker_cards_dll\cards.rc") `
+    (Join-Path $projectDir "videopoker_cards_dll\cards_res.o")
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "HIBA: a windres nem forditotta le a cards.rc-t." -ForegroundColor Red
     exit $LASTEXITCODE
 }
 
-# A cards/ mappa nem kell, de ártani sem árt: csak akkor masoljuk, ha mar
-# nincs a helyen (a jatek a DLL-t hasznalja elso helyen).
-$cardsDst = Join-Path $outDir "cards"
+Write-Host "Forditas (kartyakepek modulja)..."
+$dllArgs = @("-std=c++17", "-O2", "-Isrc", "-shared") +
+        @("src\cards_dll.cpp") +
+        @((Join-Path $projectDir "videopoker_cards_dll\cards_res.o")) +
+        @("-o", $dll) + $staticLinks
+& $gxx @dllArgs
+if ($LASTEXITCODE -ne 0) {
+    Write-Host ""
+    Write-Host "HIBA: a kartyakepek DLL-je nem linkelheto." -ForegroundColor Red
+    exit $LASTEXITCODE
+}
 
-Write-Host ""
+# A kartyakepek beagyazva a DLL eroforras-szekciojaba - cards/ mappa nem kell.
+
 Write-Host "Kesz: $exe" -ForegroundColor Green
 Write-Host "      $dll" -ForegroundColor Green
 Write-Host "Inditas: $exe (a videopoker_cards.dll-nek mellette kell lennie)"

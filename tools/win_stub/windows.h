@@ -37,6 +37,8 @@ using HBRUSH = void*;
 using HGDIOBJ = void*;
 using HANDLE = void*;
 using HMODULE = void*;
+using HRSRC = void*;
+using HGLOBAL = void*;
 using WCHAR = wchar_t;
 using LPWSTR = wchar_t*;
 using LPCWSTR = const wchar_t*;
@@ -253,6 +255,10 @@ void* MapViewOfFile(HANDLE mapping, DWORD access, DWORD offHigh, DWORD offLow,
 BOOL CloseHandle(HANDLE handle);
 BOOL GetModuleHandleExW(DWORD flags, LPCWSTR address, HMODULE* module);
 HMODULE LoadLibraryW(LPCWSTR path);
+HRSRC FindResourceW(HMODULE module, LPCWSTR name, LPCWSTR type);
+DWORD SizeofResource(HMODULE module, HRSRC res);
+HGLOBAL LoadResource(HMODULE module, HRSRC res);
+void* LockResource(HGLOBAL handle);
 void* GetProcAddress(HMODULE module, const char* name);
 BOOL FreeLibrary(HMODULE module);
 

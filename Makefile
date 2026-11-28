@@ -32,7 +32,7 @@ CARD_SRCS   := src/cards_dll.cpp
 CARD_IMAGES := $(wildcard cards/*.png)
 
 .PHONY: all run test screenshots clean fonts win-check cbp-check cards-module \
-        cards-check dll-check
+        cards-check dll-check cards-resource
 
 all: $(BIN) cards-module
 
@@ -64,6 +64,10 @@ $(CARD_MODULE): $(CARD_SRCS) src/cards_dll.h $(CARD_IMAGES) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -shared -fPIC $(CPPFLAGS) $(CARD_SRCS) -o $@.tmp
 	python3 $(PACK_CARDS) $@.tmp
 	@mv -f $@.tmp $@ 2>/dev/null || { echo "HIBA: a $@ nem cserelheto le (fut a jatek?)"; exit 1; }
+
+# A Windows-os eroforras-forras (.rc + .blob): a DNS-ek a cards/*.png-bol.
+cards-resource: $(CARD_IMAGES)
+	python3 $(PACK_CARDS) --rc
 
 cards-module: $(CARD_MODULE)
 

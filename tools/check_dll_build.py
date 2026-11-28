@@ -13,6 +13,10 @@ Két hiba fordult már elő a Code::Blocksos buildnél:
       leképezés életben tartja a fájlt, és a linker nem tudja felülírni.
       A build szkripteknek ezen kívül le kell zárniuk a futó játékot.
 
+3. Vírusirtó hamis pozitív (pl. Gen:Variant.Tedy)
+   -> a képek nem lehetnek a DLL végére fűzött idegen blokkban: a szokásos
+      helyük az erőforrás-szekció (RCDATA), verzióinformációval együtt.
+
 Használat: python3 tools/check_dll_build.py
 """
 import os
@@ -76,13 +80,26 @@ def main():
             problems.append(
                 f"src/cards_dll.cpp: {banned} - a saját fájl mappelése "
                 "fájlzárat okoz (Permission denied a következő buildnél)")
-    if re.search(r"\bReadFile\s*\(", impl) is None:
-        problems.append("src/cards_dll.cpp: a DLL nem ReadFile-lal olvassa "
-                        "a saját fájlját")
-    # a fájlt megosztva kell megnyitni, hogy a linker is hozzáférhessen
-    if "FILE_SHARE_DELETE" not in impl:
-        problems.append("src/cards_dll.cpp: a fájlt FILE_SHARE_DELETE-tel kell "
-                        "megnyitni (felülírható maradjon)")
+
+    # --- 3) a képek erőforrásból jöjjenek (vírusirtó-hamis pozitív ellen) ---
+    if "FindResourceW" not in impl or "VP_CARDS_PACK_RESOURCE" not in impl:
+        problems.append(
+            "src/cards_dll.cpp: a kártyaképeket Windows-on erőforrásból "
+            "(FindResourceW) kell olvasni, nem a fájl végéről - különben a "
+            "vírusirtó hamis pozitívot jelezhet")
+    if "RT_RCDATA" in impl and "MAKEINTRESOURCEW(10)" not in impl:
+        problems.append("src/cards_dll.cpp: az RCDATA típus 10 kell legyen")
+    rc_path = os.path.join("videopoker_cards_dll", "cards.rc")
+    if not os.path.exists(os.path.join(ROOT, rc_path)):
+        problems.append(f"hiányzik az erőforrás-forrás: {rc_path}")
+    else:
+        rc = read(rc_path)
+        if "RCDATA" not in rc:
+            problems.append(f"{rc_path}: nincs RCDATA bejegyzés")
+        if "VERSIONINFO" not in rc:
+            problems.append(
+                f"{rc_path}: nincs VERSIONINFO (a DLL szokásos metaadata, "
+                "a vírusirtók is ezt várják)")
 
     # --- 3) a build szkriptek zárják le a futó játékot ---
     for script in ("build_cards_dll.bat", "build_win.bat"):
@@ -91,6 +108,15 @@ def main():
             problems.append(
                 f"{script}: nincs benne a futó videopoker.exe lezárása "
                 "(a DLL lehet zárolt)")
+        # --- 4) a képek az erőforrásba kerüljenek, ne a fájl végére ---
+        if "windres" not in text:
+            problems.append(
+                f"{script}: nincs benne a windres lépés (a képek "
+                "erőforrásba fordítása)")
+        if re.search(r"pack_cards\.py\"?\s+%DLL%|pack_cards\.py\"?\s+\$dll", text):
+            problems.append(
+                f"{script}: a képeket a fájl végére csomagolja - helyette "
+                "--rc + windres kell (vírusirtó-hamis pozitív)")
     ps1 = read("build_win.ps1")
     if "Stop-Process" not in ps1:
         problems.append("build_win.ps1: nincs benne a futó játék lezárása")
@@ -100,7 +126,7 @@ def main():
             print("HIBA: " + p)
         return 1
 
-    print("kártyaképek DLL-je: export/import és fájlzár rendben")
+    print("kártyaképek DLL-je: export/import, fájlzár és erőforrás rendben")
     return 0
 
 
