@@ -958,8 +958,18 @@ static void testCardsModule() {
 }
 
 int main() {
+  // A kártyák elsődleges forrása a modul (videopoker_cards.dll / .so), ahogy a
+  // játékban is; a cards/ mappa csak tartalék (pl. fejlesztés közben).
   Assets assets;
-  assets.load("cards");
+  CardsModule module;
+#ifdef _WIN32
+  const char* moduleName = "build\\videopoker_cards.dll";
+#else
+  const char* moduleName = "build/libvideopoker_cards.so";
+#endif
+  bool haveModule = fileExists(moduleName) && module.load("build") &&
+                    assets.loadFromModule(module);
+  if (!haveModule) assets.load("cards");
   if (!assets.loaded) {
     std::printf("HIBA: a kártyák nem tölthetők be (%s)\n", assets.error.c_str());
     return 2;

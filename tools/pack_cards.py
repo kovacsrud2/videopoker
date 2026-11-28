@@ -149,6 +149,17 @@ def check(dll_path, cards_dir=CARDS_DIR):
     if entries is None:
         print(f"HIBA: a DLL-ben nincs csomag: {dll_path}")
         return 1
+    if not os.path.isdir(cards_dir):
+        # A cards/ mappa nem kell a futtatashoz (csak a fejleszteshez): ha nincs,
+        # a csomag onmagaban is rendben van, ha minden szukseges kep megvan.
+        got = {name for name, _ in entries}
+        missing = [n for n in card_names() if n not in got]
+        if missing:
+            print(f"HIBA: hianyzik {len(missing)} kep a csomagbol (pl. {missing[0]})")
+            return 1
+        print(f"{os.path.basename(dll_path)}: {len(entries)} kep, "
+              "rendben (cards/ mappa nelkul is)")
+        return 0
     expected = card_names()
     got = [name for name, _ in entries]
     if got != expected:
@@ -156,7 +167,10 @@ def check(dll_path, cards_dir=CARDS_DIR):
         print("      Futtasd: python3 tools/pack_cards.py")
         return 1
     for name, blob in entries:
-        with open(os.path.join(cards_dir, name), "rb") as f:
+        path = os.path.join(cards_dir, name)
+        if not os.path.exists(path):
+            continue          # a mappa lehet reszleges (csak a fejleszteshez)
+        with open(path, "rb") as f:
             if f.read() != blob:
                 print(f"HIBA: a beágyazott kép elavult: {name}")
                 print("      Futtasd: python3 tools/pack_cards.py")
