@@ -196,6 +196,24 @@ int main(int argc, char** argv) {
     writePng(outDir + "/05_duplazas.png", canvas);
   }
 
+  // 5b) láncolt duplázás: 3 sikeres tipp után tovább lehet duplázni
+  {
+    vp::App app;
+    app.init(&assets, savePath);
+    app.resize(1280, 820);
+    app.demoSetBalance(4200);
+    app.demoStart("Balázs");
+    // Full house 500 Ft tet mellett 4 500 Ft; 3 sikeres duplázás -> 36 000 Ft
+    app.demoSetHand({C(13, 2), C(13, 0), C(13, 3), C(9, 1), C(9, 2)}, 500);
+    long long w = app.debugWin();
+    app.demoSetDouble(C(9, 2), w * 2, true);
+    app.demoSetDouble(C(9, 2), w * 4, true);
+    app.demoSetDouble(C(9, 2), w * 8, true);
+    app.tick(0.3);
+    app.render(canvas);
+    writePng(outDir + "/05b_lancolt_duplazas.png", canvas);
+  }
+
   // 6) vesztes duplázás
   {
     vp::App app;

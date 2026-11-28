@@ -157,7 +157,7 @@ Az **A-2-3-4-5** sor („wheel”) szintén érvényes sornak számít, de nem R
 | Tét módosítása | `–` / `+` / előbeállítások / kattintás az összegre + beírás |
 | Osztás / csere | `OSZT` / `CSERE` gomb vagy `Enter` (illetve `D`) |
 | Lap tartása | a lapra vagy a „TARTSD” gombra kattintva, `1`–`5`, illetve `Szóköz` |
-| Duplázás | `PIROS` / `FEKETE` gomb |
+| Duplázás | `PIROS` / `FEKETE` gomb (sikeres tipp után újra, láncolható) |
 | Nyeremény felírása | `FELÍR` gomb |
 | Új játékos | `ÚJ JÁTÉKOS` gomb (a jobb oldali sáv alján) |
 | Kilépés | ablak bezárása (a névbekérőnél `Q` is) |
@@ -172,9 +172,13 @@ Az **A-2-3-4-5** sor („wheel”) szintén érvényes sornak számít, de nem R
 |---|---|
 | ![](docs/screenshots/04-nyeremeny-duplazas.jpg) | ![](docs/screenshots/05-sikeres-duplazas.jpg) |
 
-| Nincs nyerő kéz – KÖVETKEZŐ gomb | Sikertelen duplázás – TOVÁBB |
+| Nincs nyerő kéz – KÖVETKEZŐ gomb | Láncolt duplázás (3 sikeres tipp) |
 |---|---|
-| ![](docs/screenshots/07-kovetkezo-kor.jpg) | ![](docs/screenshots/05-sikertelen-duplazas.jpg) |
+| ![](docs/screenshots/07-kovetkezo-kor.jpg) | ![](docs/screenshots/08-lancolt-duplazas.jpg) |
+
+| Sikertelen duplázás – TOVÁBB |
+|---|
+| ![](docs/screenshots/05-sikertelen-duplazas.jpg) |
 
 | Vége a játéknak |
 |---|

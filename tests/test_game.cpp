@@ -285,12 +285,9 @@ static void testGameFlow(Assets& assets) {
     long long win = app.debugWin();
     app.debugClick(app.debugRects().red);
     if (app.debugWin() == win * 2) {
-      // sikeres duplázás
-      CHECK(app.debugPhase() == Phase::DoubleWon);
-      // a duplázás ilyenkor lezárult: újabb Piros/Fekete nem hat
+      // sikeres duplázás -> a sorozat folytatható (Showdown marad)
+      CHECK(app.debugPhase() == Phase::Showdown);
       long long winAfter = app.debugWin();
-      app.debugClick(app.debugRects().black);
-      CHECK(app.debugWin() == winAfter);
       app.debugClick(app.debugRects().collect);
       CHECK(app.debugPhase() == Phase::Betting);
       CHECK(app.debugBalance() == balanceAfterDeal + winAfter);
@@ -383,6 +380,100 @@ static void testNextRoundButtons(Assets& assets) {
     app.debugClick(app.debugRects().collect);
     CHECK(app.debugPhase() == Phase::Betting);
     CHECK(app.debugBalance() == bal + 500 * 25);
+  }
+
+  // 2b) Láncolt duplázás: sikeres tipp után ÚJRA lehet duplázni, amíg a játékos
+  //     el nem veszti, vagy fel nem írja
+  {
+    app.demoSetBalance(4000);
+    app.demoSetHand({C(12, 0), C(12, 2), C(12, 1), C(12, 3), C(4, 2)}, 100);
+    CHECK(app.debugPhase() == Phase::Showdown);
+    long long win = app.debugWin();  // póker: 100 * 25
+    CHECK(win == 2500);
+
+    // 1. duplázás: tippeljünk pirosra, és nézzük a tényleges eredményt
+    app.debugClick(app.debugRects().red);
+    if (app.debugWin() == win * 2) {
+      // sikerült: a duplázás FOLYTATHATÓ (Showdown marad, nem DoubleWon)
+      CHECK(app.debugPhase() == Phase::Showdown);
+      CHECK(app.debugWin() == win * 2);
+
+      // 2. tipp is működik (újabb paklihúzás)
+      long long before = app.debugWin();
+      app.debugClick(app.debugRects().black);
+      if (app.debugWin() == before * 2) {
+        CHECK(app.debugPhase() == Phase::Showdown);
+        CHECK(before * 2 == win * 4);
+        // 3. tipp: akár talál, akár nem, konzisztens állapotba kell kerülni
+        long long third = app.debugWin();
+        app.debugClick(app.debugRects().red);
+        if (app.debugWin() == third * 2) {
+          CHECK(app.debugPhase() == Phase::Showdown);
+          CHECK(app.debugWin() == win * 8);
+        } else {
+          CHECK(app.debugWin() == 0);
+          CHECK(app.debugPhase() == Phase::DoubleLost);
+        }
+      } else {
+        CHECK(app.debugWin() == 0);
+        CHECK(app.debugPhase() == Phase::DoubleLost);
+      }
+    } else {
+      // elsőre elhibázta: a nyeremény elvész, a sorozat véget ér
+      CHECK(app.debugWin() == 0);
+      CHECK(app.debugPhase() == Phase::DoubleLost);
+    }
+    if (app.debugPhase() == Phase::DoubleLost) {
+      app.debugClick(app.debugRects().deal);   // ÚJ OSZTÁS
+      CHECK(app.debugPhase() == Phase::Betting);
+    } else {
+      // láncolt állapotból a FELÍR lezárja a sorozatot
+      long long bal = app.debugBalance();
+      long long w = app.debugWin();
+      app.debugClick(app.debugRects().collect);
+      CHECK(app.debugPhase() == Phase::Betting);
+      CHECK(app.debugBalance() == bal + w);
+    }
+  }
+
+  // 2c) Determinisztikus láncolás: kézzel beállított állapotokkal
+  {
+    app.demoSetBalance(1000);
+    app.demoSetHand({C(11, 0), C(11, 2), C(2, 1), C(7, 3), C(9, 0)}, 200);
+    CHECK(app.debugWin() == 200);         // J pár
+    long long w = app.debugWin();
+    // szimulált sikeres duplázások (a demo állapot beállító a Showdownban marad)
+    for (int i = 0; i < 4; ++i) {
+      app.demoSetDouble(C(7, 2), w * 2, true);
+      w *= 2;
+    }
+    CHECK(app.debugWin() == 200 * 16);    // 4 sikeres duplázás
+    long long bal = app.debugBalance();
+    app.debugClick(app.debugRects().collect);
+    CHECK(app.debugPhase() == Phase::Betting);
+    CHECK(app.debugBalance() == bal + 200 * 16);
+  }
+
+  // 2d) Nyeremény + KÖVETKEZŐ gomb: a nyeremény nem veszik el, felíródik
+  {
+    app.demoSetBalance(2000);
+    app.demoSetHand({C(13, 1), C(13, 3), C(2, 0), C(4, 1), C(6, 2)}, 300);
+    long long win = app.debugWin();      // K pár = 300
+    CHECK(win == 300);
+    CHECK(app.debugPhase() == Phase::Showdown);
+    long long bal = app.debugBalance();
+    app.debugClick(app.debugRects().deal);   // KÖVETKEZŐ
+    CHECK(app.debugPhase() == Phase::Betting);
+    CHECK(app.debugBalance() == bal + win);
+    CHECK(app.debugWin() == 0);
+
+    // ugyanez Enterrel
+    app.demoSetHand({C(12, 1), C(12, 3), C(3, 0), C(5, 1), C(7, 2)}, 300);
+    CHECK(app.debugWin() == 300);
+    bal = app.debugBalance();
+    app.onKey(0xff0d, "", false);
+    CHECK(app.debugPhase() == Phase::Betting);
+    CHECK(app.debugBalance() == bal + 300);
   }
 
   // 3) Sikertelen duplázás -> ÚJ OSZTÁS gomb

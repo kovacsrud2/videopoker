@@ -251,8 +251,10 @@ void App::demoSetDouble(const Card& c, long long win, bool won) {
   doubleRevealed_ = true;
   winAmount_ = win;
   doubled_ = won;
-  phase_ = won ? Phase::DoubleWon : Phase::DoubleLost;
-  banner_ = won ? "Eltaláltad! A nyeremény duplázódott: " + formatFt(win)
+  // Sikeres duplázás után a lánc folytatódik (Showdown), csak vesztésnél zárul.
+  phase_ = won ? Phase::Showdown : Phase::DoubleLost;
+  banner_ = won ? "Eltaláltad! A nyeremény duplázódott: " + formatFt(win) +
+                      " - duplázz tovább, vagy írd fel!"
                 : "Nem talált. A duplázás véget ért, a nyeremény elveszett.";
 }
 
@@ -456,9 +458,12 @@ void App::didDouble(bool won) {
   doubleRevealed_ = true;
   if (won) {
     winAmount_ *= 2;
-    phase_ = Phase::DoubleWon;
+    doubled_ = true;
+    // Sikeres duplázás után a duplázás folytatható (Showdown marad), amíg a
+    // játékos el nem veszti, vagy fel nem írja a nyereményt.
+    phase_ = Phase::Showdown;
     banner_ = "Eltaláltad! A nyeremény duplázódott: " + formatFt(winAmount_) +
-              " - írd fel az egyenlegedre!";
+              " - duplázz tovább, vagy írd fel!";
   } else {
     winAmount_ = 0;
     phase_ = Phase::DoubleLost;
@@ -479,10 +484,12 @@ void App::primaryAction() {
       redeal();
       break;
     case Phase::Showdown:
-      if (winAmount_ > 0)
-        banner_ = "Döntsd el: duplázol (Piros/Fekete) vagy Felírsz!";
-      else
+      if (winAmount_ > 0) {
+        // a nyeremény nem veszhet el: felírjuk, majd új kör
+        collectWinnings();
+      } else {
         goBetting("Nincs nyeremény. Válassz új tétet és ossz!");
+      }
       break;
     case Phase::DoubleWon:
       banner_ = "Duplázz tovább (Piros/Fekete), vagy nyomd meg a FELÍR gombot!";
@@ -582,8 +589,8 @@ void App::onMouseUp(int x, int y) {
       } else if (phase_ == Phase::Holding) {
         redeal();
       } else if (phase_ == Phase::Showdown) {
-        // nyeremény nélkül: új kör (nyereménynél előbb a Felír / duplázás jön)
-        if (winAmount_ <= 0) primaryAction();
+        // új kör; a ki nem vett nyeremény ilyenkor is az egyenleghez kerül
+        primaryAction();
       } else if (phase_ == Phase::DoubleLost) {
         primaryAction();
       }
@@ -591,7 +598,7 @@ void App::onMouseUp(int x, int y) {
       break;
     case Btn::Red:
     case Btn::Black: {
-      // Csak egyszer lehet duplázni; a lap külön, frissen kevert pakliból jön.
+      // A duplázás láncolható: minden tipphez külön, frissen kevert pakli.
       if (phase_ != Phase::Showdown) break;
       if (winAmount_ <= 0) break;
       doubleDeck_.shuffle(rng_);
@@ -964,10 +971,12 @@ void App::drawBanner(Canvas& c) {
 
 void App::drawDoublePanel(Canvas& c) {
   Rect p = L_.doublePanel;
-  // Duplázni csak egyszer lehet: a sikeres duplázás után már csak a Felír él.
+  // A duplázás láncolható: amíg van nyeremény, újra lehet tippelni; a sorozat a
+  // rossz tippnél (a nyeremény elvész) vagy a FELÍR-nél zárul.
   bool canDouble = (phase_ == Phase::Showdown) && winAmount_ > 0;
   bool canCollect = winAmount_ > 0 &&
                     (phase_ == Phase::Showdown || phase_ == Phase::DoubleWon);
+  const bool chain = doubled_ && canDouble;   // már volt sikeres duplázás
   bool reveal = doubleRevealed_ && doubled_OrLost() && winAmount_ > 0;
 
   c.fillRoundRectBlend(Rect{p.x, p.y + px(4), p.w, p.h}, px(16), rgb(0, 0, 0), 80);
@@ -1003,10 +1012,12 @@ void App::drawDoublePanel(Canvas& c) {
 
   // jobb: szövegek és gombok
   const int tx = L_.redLabel.x + px(16);
-  const char* subtitle = canDouble
-                             ? "válassz színt, és duplázd a nyereményed"
-                             : (phase_ == Phase::DoubleLost ? "nem talált - a nyeremény elveszett"
-                                           : (canCollect ? "a duplázás lezárult" : "most nem elérhető"));
+  const char* subtitle =
+      canDouble ? (chain ? "sorozatban duplázhatsz tovább - vagy írd fel"
+                         : "válassz színt, és duplázd a nyereményed")
+                : (phase_ == Phase::DoubleLost
+                       ? "nem talált - a nyeremény elveszett"
+                       : (canCollect ? "írd fel a nyereményt" : "most nem elérhető"));
   c.drawText(font(17), tx, p.y + px(10), "DUPLÁZÁS", kGold);
   c.drawText(font(14), tx, p.y + px(34), subtitle, rgb(178, 204, 200));
   if (winAmount_ > 0)
@@ -1035,7 +1046,13 @@ void App::drawDoublePanel(Canvas& c) {
   drawButton(c, L_.collectBtn, lost ? "TOVÁBB" : "FELÍR", kGreen, canCollect || lost,
              false, false);
 
-  if (canCollect && !canDouble) {
+  if (canDouble && chain) {
+    c.drawTextCentered(font(13),
+                       Rect{L_.collectBtn.x, L_.collectBtn.y + L_.collectBtn.h + px(2),
+                            L_.collectBtn.w, px(18)},
+                       "találatnál tovább duplázhatsz - a FELÍR lezárja a sorozatot",
+                       rgb(196, 220, 214));
+  } else if (canCollect && !canDouble) {
     c.drawTextCentered(font(13),
                        Rect{L_.collectBtn.x, L_.collectBtn.y + L_.collectBtn.h + px(2),
                             L_.collectBtn.w, px(18)},
@@ -1095,8 +1112,9 @@ void App::drawBottomBar(Canvas& c) {
     case Phase::Betting: hint = "kattints az összegre a beírásához  •  Enter: osztás"; break;
     case Phase::Holding: hint = "1-5: tartás  •  Enter: csere"; break;
     case Phase::Showdown:
-      hint = winAmount_ > 0 ? "Piros / Fekete = duplázás  •  Felír = egyenleghez"
-                            : "a KÖVETKEZŐ gombbal (vagy Enterrel) jön az új kör";
+      hint = winAmount_ > 0
+                 ? "Piros / Fekete = duplázás  •  Felír / KÖVETKEZŐ = egyenleghez"
+                 : "a KÖVETKEZŐ gombbal (vagy Enterrel) jön az új kör";
       break;
     case Phase::DoubleWon: hint = "Felír = a nyeremény hozzáadása az egyenleghez"; break;
     case Phase::DoubleLost: hint = "az ÚJ OSZTÁS gombbal (vagy Enterrel) jön a következő kör"; break;
@@ -1376,7 +1394,7 @@ bool App::dealEnabled() const {
   switch (phase_) {
     case Phase::Betting: return balance_ > 0 && bet_ > 0;
     case Phase::Holding: return true;
-    case Phase::Showdown: return winAmount_ <= 0;   // nyereménynél előbb Felír
+    case Phase::Showdown: return true;  // a FELÍR a nyereményt menti, nem veszik el
     case Phase::DoubleLost: return true;
     case Phase::DoubleWon: return false;            // előbb Felír
     default: return false;
