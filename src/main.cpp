@@ -1,21 +1,21 @@
-// Video Póker (Jacks or Better) - X11 főprogram és eseményhurok.
+// Video Póker (Jacks or Better) - Linux/X11 változat.
+//
+// A játéklogika és a teljes felület közös (app_host.cpp, ui.cpp, game.cpp,
+// canvas.cpp, image.cpp) - ez a fájl csak az ablakot, az eseményhurkot és a
+// kirajzolt pixel-puffer megjelenítését adja.
 //
 // Build:    make
-// Futtatás: ./videopoker   (a cards/ mappát a futtatás helyén,
-//                           a futtatható fájl mellett vagy a szülőkönyvtárban keresi)
-#include <cerrno>
+// Futtatás: ./videopoker
 #include <clocale>
-#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <string>
-#include <sys/stat.h>
-#include <unistd.h>
 
+#include "app_host.h"
 #include "canvas.h"
-#include "game.h"
+#include "platform.h"
 #include "ui.h"
 #include "x11.h"
 
@@ -27,13 +27,10 @@ Display* gDpy = nullptr;
 Window gWin = 0;
 GC gGC = nullptr;
 Atom gWmDelete = 0;
-Atom gWmProtocols = 0;
 void* gIM = nullptr;
 void* gIC = nullptr;
 
-vp::Canvas gCanvas;
-vp::App gApp;
-vp::Assets gAssets;
+vp::AppHost gHost;
 
 double nowSec() {
   struct timespec ts;
@@ -41,160 +38,124 @@ double nowSec() {
   return static_cast<double>(ts.tv_sec) + ts.tv_nsec / 1e9;
 }
 
-std::string exeDir() {
-  char buf[4096];
-  ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
-  if (n <= 0) return ".";
-  buf[n] = '\0';
-  std::string path(buf);
-  size_t slash = path.find_last_of('/');
-  if (slash == std::string::npos) return ".";
-  return path.substr(0, slash);
-}
-
-bool fileExists(const std::string& p) {
-  struct stat st;
-  return stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode);
-}
-
-std::string findCardsDir() {
-  std::string list[3] = {"cards", exeDir() + "/cards", exeDir() + "/../cards"};
-  for (const std::string& dir : list)
-    if (fileExists(dir + "/ace_of_spades.png")) return dir;
-  return "";
-}
-
-std::string findSavePath() {
-  const char* home = std::getenv("HOME");
-  if (home && *home) {
-    std::string dir = std::string(home) + "/.local/share/videopoker";
-    std::string mk = "mkdir -p '" + dir + "' 2>/dev/null";
-    if (std::system(mk.c_str()) == 0) {
-      std::string path = dir + "/scores.txt";
-      FILE* probe = std::fopen(path.c_str(), "a");
-      if (probe) {
-        std::fclose(probe);
-        return path;
-      }
-    }
-    // tartalék: a home könyvtárban
-    std::string local = std::string(home) + "/videopoker_scores.txt";
-    FILE* probe2 = std::fopen(local.c_str(), "a");
-    if (probe2) {
-      std::fclose(probe2);
-      return local;
-    }
-  }
-  return "videopoker_scores.txt";
-}
-
+// A vászon 0x00RRGGBB pixeleit az XImage által várt B,G,R,0 sorrendbe írjuk.
 void present() {
+  const vp::Canvas& c = gHost.canvas();
+  if (c.width <= 0 || c.height <= 0) return;
+
   static XImage* img = nullptr;
   static int imgW = 0, imgH = 0;
-  static char* data = nullptr;
 
-  if (!img || imgW != gCanvas.width || imgH != gCanvas.height) {
+  if (!img || imgW != c.width || imgH != c.height) {
     if (img) {
-      XDestroyImage(img);  // a data-t is felszabadítja
+      XDestroyImage(img);  // a hozzá tartozó puffert is felszabadítja
       img = nullptr;
-      data = nullptr;
     }
-    imgW = gCanvas.width;
-    imgH = gCanvas.height;
-    if (imgW <= 0 || imgH <= 0) return;
-    data = static_cast<char*>(std::malloc(static_cast<size_t>(imgW) * imgH * 4));
-    if (!data) return;
+    imgW = c.width;
+    imgH = c.height;
+    // nullptr adat: az Xlib foglalja a pixeleknek megfelelő méretű puffert
     img = XCreateImage(gDpy, XDefaultVisual(gDpy, XDefaultScreen(gDpy)),
                        static_cast<unsigned int>(XDefaultDepth(gDpy, XDefaultScreen(gDpy))),
-                       ZPixmap, 0, data, static_cast<unsigned int>(imgW),
+                       ZPixmap, 0, nullptr, static_cast<unsigned int>(imgW),
                        static_cast<unsigned int>(imgH), 32, imgW * 4);
-    if (!img) {
-      std::free(data);
-      data = nullptr;
-      return;
-    }
+    if (!img) return;
   }
 
-  // A vászon 0x00RRGGBB pixelei; XImage 32bpp little-endian memóriája B,G,R,0.
-  // A csatornák átrendezése nélkül is helyes képet kapunk, ha a vásznat
-  // eleve BGRX sorrendben tároljuk (lásd Canvas::px kommentár).
-  std::memcpy(data, gCanvas.px.data(), static_cast<size_t>(imgW) * imgH * 4);
+  unsigned char* dst = reinterpret_cast<unsigned char*>(img->data);
+  const uint32_t* src = c.px.data();
+  const size_t n = static_cast<size_t>(imgW) * imgH;
+  for (size_t i = 0; i < n; ++i) {
+    uint32_t p = src[i];
+    dst[i * 4 + 0] = static_cast<unsigned char>(p & 0xff);
+    dst[i * 4 + 1] = static_cast<unsigned char>((p >> 8) & 0xff);
+    dst[i * 4 + 2] = static_cast<unsigned char>((p >> 16) & 0xff);
+    dst[i * 4 + 3] = 0;
+  }
+
   XPutImage(gDpy, gWin, gGC, img, 0, 0, 0, 0,
             static_cast<unsigned int>(imgW), static_cast<unsigned int>(imgH));
   XFlush(gDpy);
 }
 
-// X11 keycode-ok (szabvány, XKB alap): a speciális billentyűk
-enum : unsigned int {
-  kKeyBackSpace = 22,
-  kKeyReturn = 36,
-  kKeyKPEnter = 104,
-  kKeyEscape = 9,
-  kKeyDelete = 119,
-};
+// X billentyű-esemény -> platformfüggetlen KeyEvent
+vp::KeyEvent translateKey(XKeyEvent* ev) {
+  vp::KeyEvent out;
+  out.ctrl = (ev->state & ControlMask) != 0;
+  out.shift = (ev->state & ShiftMask) != 0;
 
-struct KeyInfo {
-  unsigned long keysym = 0;
-  std::string text;
-};
-
-KeyInfo readKey(XKeyEvent* ev) {
-  KeyInfo info;
   char buf[128];
   KeySym ks = 0;
   int len = 0;
   if (gIC) {
     Status st = 0;
     len = Xutf8LookupString(gIC, ev, buf, sizeof(buf) - 1, &ks, &st);
-    if (len > 0) info.text.assign(buf, static_cast<size_t>(len));
   } else {
     len = XLookupString(ev, buf, sizeof(buf) - 1, &ks, nullptr);
-    if (len > 0) {
-      info.text.assign(buf, static_cast<size_t>(len));
-      // Latin-1 -> UTF-8, ha kell (XIM nélkül)
+  }
+  std::string text;
+  if (len > 0) {
+    text.assign(buf, static_cast<size_t>(len));
+    // XIM nélkül Latin-1 jöhet: alakítsuk UTF-8-ra
+    if (!gIC) {
       bool ascii = true;
-      for (unsigned char c : info.text)
-        if (c >= 0x80) ascii = false;
+      for (unsigned char ch : text)
+        if (ch >= 0x80) ascii = false;
       if (!ascii) {
         std::string conv;
-        for (unsigned char c : info.text) {
-          if (c < 0x80) {
-            conv.push_back(static_cast<char>(c));
+        for (unsigned char ch : text) {
+          if (ch < 0x80) {
+            conv.push_back(static_cast<char>(ch));
           } else {
-            conv.push_back(static_cast<char>(0xC0 | (c >> 6)));
-            conv.push_back(static_cast<char>(0x80 | (c & 0x3F)));
+            conv.push_back(static_cast<char>(0xC0 | (ch >> 6)));
+            conv.push_back(static_cast<char>(0x80 | (ch & 0x3F)));
           }
         }
-        info.text.swap(conv);
+        text.swap(conv);
       }
     }
   }
 
-  unsigned long key = 0;
-  switch (ev->keycode) {
-    case kKeyReturn: key = 0xff0d; break;
-    case kKeyKPEnter: key = 0xff8d; break;
-    case kKeyEscape: key = 0xff1b; break;
-    case kKeyBackSpace: key = 0xff08; break;
-    case kKeyDelete: key = 0xffff; break;
+  switch (ks) {
+    case 0xff1b: out.key = vp::Key::Escape; return out;
+    case 0xff0d:
+    case 0xff8d: out.key = vp::Key::Enter; return out;
+    case 0xff08: out.key = vp::Key::Backspace; return out;
+    case 0xffff: out.key = vp::Key::Delete; return out;
+    case 0xff09: out.key = vp::Key::Tab; return out;
+    case 0xff51: out.key = vp::Key::Left; return out;
+    case 0xff53: out.key = vp::Key::Right; return out;
+    case 0xff50: out.key = vp::Key::Home; return out;
+    case 0xff57: out.key = vp::Key::End; return out;
     default: break;
   }
-  if (key == 0) {
-    if (!info.text.empty() && info.text.size() == 1) {
-      unsigned char ch = static_cast<unsigned char>(info.text[0]);
-      key = ch < 0x80 ? ch : static_cast<unsigned long>(ks);
-    } else if (ks != 0) {
-      key = static_cast<unsigned long>(ks);
-    }
+  if (ks == ' ') {
+    out.key = vp::Key::Space;
+    return out;
   }
-  info.keysym = key;
 
-  // csak a nyomtatható szöveget adjuk tovább (a magyar ékezetesek UTF-8-ban)
-  bool printable = !info.text.empty();
-  for (unsigned char c : info.text)
-    if (c < 0x20 || c == 0x7f) printable = false;
-  if (!printable) info.text.clear();
-  return info;
+  // nyomtatható karakter
+  for (unsigned char ch : text)
+    if (ch < 0x20 || ch == 0x7f) text.clear();
+  if (text.empty()) return out;
+
+  out.key = vp::Key::Char;
+  out.text = text;
+  // az első UTF-8 kódpont
+  unsigned char c0 = static_cast<unsigned char>(text[0]);
+  if (c0 < 0x80) {
+    out.ch = c0;
+  } else if ((c0 >> 5) == 0x6 && text.size() >= 2) {
+    out.ch = static_cast<char32_t>(((c0 & 0x1Fu) << 6) |
+                                  (static_cast<unsigned char>(text[1]) & 0x3Fu));
+  } else if ((c0 >> 4) == 0xE && text.size() >= 3) {
+    out.ch = static_cast<char32_t>(
+        ((c0 & 0x0Fu) << 12) |
+        ((static_cast<unsigned char>(text[1]) & 0x3Fu) << 6) |
+        (static_cast<unsigned char>(text[2]) & 0x3Fu));
+  } else {
+    out.ch = 0;
+  }
+  return out;
 }
 
 }  // namespace
@@ -206,17 +167,8 @@ int main(int argc, char** argv) {
   std::setlocale(LC_ALL, "");
   XSetLocaleModifiers("");
 
-  std::string cardsDir = findCardsDir();
-  if (cardsDir.empty()) {
-    std::fprintf(stderr,
-                 "Hiba: a cards/ mappa nem található.\n"
-                 "Futtasd a játékot a repó gyökeréből, vagy másold a cards/ mappát "
-                 "a futtatható fájl mellé.\n");
-    return 1;
-  }
-  gAssets.load(cardsDir);
-  if (!gAssets.loaded) {
-    std::fprintf(stderr, "Hiba: %s\n", gAssets.error.c_str());
+  if (!gHost.init()) {
+    std::fprintf(stderr, "Hiba: %s\n", gHost.lastError().c_str());
     return 1;
   }
 
@@ -247,9 +199,10 @@ int main(int argc, char** argv) {
                    PointerMotionMask | StructureNotifyMask);
   gGC = XDefaultGC(gDpy, screen);
 
-  gWmProtocols = XInternAtom(gDpy, "WM_PROTOCOLS", 1);
+  Atom wmProtocols = XInternAtom(gDpy, "WM_PROTOCOLS", 1);
   gWmDelete = XInternAtom(gDpy, "WM_DELETE_WINDOW", 0);
   XSetWMProtocols(gDpy, gWin, &gWmDelete, 1);
+  (void)wmProtocols;
 
   XSizeHints hints;
   std::memset(&hints, 0, sizeof(hints));
@@ -258,61 +211,51 @@ int main(int argc, char** argv) {
   hints.min_height = 600;
   XSetWMNormalHints(gDpy, gWin, &hints);
 
-  // beviteli mód a magyar ékezetes nevekhez
+  // Beviteli mód a magyar ékezetes nevekhez
   gIM = XOpenIM(gDpy, nullptr, nullptr, nullptr);
   if (gIM) {
-    // XCreateIC(gIM, "inputStyle", <long>XIMPreeditNothing|XIMStatusNothing,
-    //            "clientWindow", <long>win, "focusWindow", <long>win, NULL)
     gIC = XCreateIC(gIM, "inputStyle", static_cast<long>(1), "clientWindow",
                     gWin, "focusWindow", gWin, nullptr);
     if (gIC) XSetICFocus(gIC);
   }
 
   XMapWindow(gDpy, gWin);
-
-  const std::string savePath = findSavePath();
-  gCanvas.resize(targetW, targetH);
-  gApp.init(&gAssets, savePath);
-  gApp.resize(targetW, targetH);
+  gHost.setSize(targetW, targetH);
+  gHost.renderFrame();
+  present();
 
   bool running = true;
   double last = nowSec();
-  double lastHub = 0.0;
 
   while (running) {
     while (XPending(gDpy) > 0) {
       XEvent ev;
       XNextEvent(gDpy, &ev);
       switch (ev.type) {
-        case Expose:
-          break;
         case ConfigureNotify: {
           int w = ev.xconfigure.width;
           int h = ev.xconfigure.height;
-          if (w != gCanvas.width || h != gCanvas.height) {
-            gCanvas.resize(w, h);
-            gApp.resize(w, h);
+          if (w != gHost.width() || h != gHost.height()) {
+            gHost.setSize(w, h);
+            gHost.renderFrame();
+            present();
           }
           break;
         }
         case MotionNotify:
-          gApp.onMouseMove(ev.xmotion.x, ev.xmotion.y);
-          // egérrel való húzás közben is frissüljön a hover
-          gApp.render(gCanvas);
+          gHost.onMouseMove(ev.xmotion.x, ev.xmotion.y);
+          gHost.renderFrame();
           present();
           break;
         case ButtonPress:
-          if (ev.xbutton.button == 1) gApp.onMouseDown(ev.xbutton.x, ev.xbutton.y);
+          if (ev.xbutton.button == 1) gHost.onMouseDown(ev.xbutton.x, ev.xbutton.y);
           break;
         case ButtonRelease:
-          if (ev.xbutton.button == 1) gApp.onMouseUp(ev.xbutton.x, ev.xbutton.y);
+          if (ev.xbutton.button == 1) gHost.onMouseUp(ev.xbutton.x, ev.xbutton.y);
           break;
-        case KeyPress: {
-          KeyInfo ki = readKey(&ev.xkey);
-          bool ctrl = (ev.xkey.state & ControlMask) != 0;
-          gApp.onKey(ki.keysym, ki.text, ctrl);
+        case KeyPress:
+          gHost.onKey(translateKey(&ev.xkey));
           break;
-        }
         case ClientMessage:
           if (static_cast<Atom>(ev.xclient.data[0]) == gWmDelete) running = false;
           break;
@@ -325,19 +268,16 @@ int main(int argc, char** argv) {
     double dt = t - last;
     last = t;
     if (dt > 0.1) dt = 0.1;
-    gApp.tick(dt);
-
-    gApp.render(gCanvas);
+    gHost.tick(dt);
+    gHost.renderFrame();
     present();
 
-    if (gApp.quitRequested()) running = false;
+    if (gHost.quitRequested()) running = false;
 
-    // kb. 60 FPS: ~16 ms alvás, de az animáció/villogás miatt folyamatos rajzolás
     struct timespec ts;
     ts.tv_sec = 0;
-    ts.tv_nsec = 16 * 1000 * 1000;
+    ts.tv_nsec = 16 * 1000 * 1000;  // ~60 FPS
     nanosleep(&ts, nullptr);
-    (void)lastHub;
   }
 
   if (gIC) XDestroyIC(gIC);

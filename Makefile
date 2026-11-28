@@ -17,14 +17,15 @@ LDLIBS   += $(X11_LINK)
 BUILD    := build
 BIN      := $(BUILD)/videopoker
 
-SRCS     := src/main.cpp src/ui.cpp src/game.cpp src/canvas.cpp src/image.cpp
+SRCS     := src/main.cpp src/app_host.cpp src/ui.cpp src/game.cpp \
+            src/canvas.cpp src/image.cpp
 OBJS     := $(patsubst src/%.cpp,$(BUILD)/%.o,$(SRCS))
 
 TEST_BIN := $(BUILD)/tests
 TEST_SRC := tests/test_game.cpp
 SCREEN_BIN := $(BUILD)/screenshot
 
-.PHONY: all run test screenshots clean fonts
+.PHONY: all run test screenshots clean fonts win-check
 
 all: $(BIN)
 
@@ -41,23 +42,29 @@ run: $(BIN)
 	./$(BIN)
 
 # A tesztek és a screenshot-eszköz nem linkel X11-et (a logika/UI X-től független).
-$(TEST_BIN): $(TEST_SRC) src/ui.cpp src/game.cpp src/canvas.cpp src/image.cpp | $(BUILD)
-	$(CXX) $(CXXFLAGS) $(CPPFLAGS) $(TEST_SRC) src/ui.cpp src/game.cpp \
-		src/canvas.cpp src/image.cpp -o $@
+CORE_SRCS := src/app_host.cpp src/ui.cpp src/game.cpp src/canvas.cpp src/image.cpp
+
+$(TEST_BIN): $(TEST_SRC) $(CORE_SRCS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) $(CPPFLAGS) $(TEST_SRC) $(CORE_SRCS) -o $@
 
 test: $(TEST_BIN)
 	./$(TEST_BIN)
 
-$(SCREEN_BIN): tools/screenshot_main.cpp src/ui.cpp src/game.cpp src/canvas.cpp \
-		src/image.cpp | $(BUILD)
-	$(CXX) $(CXXFLAGS) $(CPPFLAGS) tools/screenshot_main.cpp src/ui.cpp \
-		src/game.cpp src/canvas.cpp src/image.cpp -o $@ -l:libz.so.1
+$(SCREEN_BIN): tools/screenshot_main.cpp $(CORE_SRCS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) $(CPPFLAGS) tools/screenshot_main.cpp $(CORE_SRCS) \
+		-o $@ -l:libz.so.1
 
 screenshots: $(SCREEN_BIN)
 	./$(SCREEN_BIN) cards build/shots
 
 fonts:
 	python3 tools/gen_font.py
+
+# A Windows-os (win32_main.cpp) kód szintaktikai ellenőrzése a windows.h stubbal -
+# Linuxon, MinGW nélkül is elkapja a tipikus hibákat.
+win-check:
+	$(CXX) $(CXXFLAGS) -fsyntax-only -Itools/win_stub -D_WIN32 src/win32_main.cpp
+	@echo "win32_main.cpp: szintaxis rendben"
 
 clean:
 	rm -rf $(BUILD)

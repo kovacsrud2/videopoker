@@ -22,8 +22,16 @@ using GC = void*;
 
 struct Display;
 struct Screen;
+
+// Az XImage addig a tagig, ameddig nekünk kell (a pixelek puffere a `data`).
+struct XImage {
+  int width;
+  int height;
+  int xoffset;
+  int format;
+  char* data;
+};
 struct Visual;
-struct XImage;
 struct XFontStruct;
 struct Colormap;
 

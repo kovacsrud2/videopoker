@@ -423,7 +423,19 @@ void App::toggleHold(int index) {
   hold_[static_cast<size_t>(index)] = !hold_[static_cast<size_t>(index)];
 }
 
+void App::nextRoundAfterLoss() {
+  if (phase_ != Phase::DoubleLost) return;
+  winAmount_ = 0;
+  doubled_ = false;
+  doubleRevealed_ = false;
+  goBetting("Válassz új tétet, és ossz újra!");
+}
+
 void App::collectWinnings() {
+  if (phase_ == Phase::DoubleLost) {
+    nextRoundAfterLoss();
+    return;
+  }
   if (phase_ != Phase::Showdown && phase_ != Phase::DoubleWon) return;
   if (winAmount_ <= 0) return;
   if (collecting_) return;
@@ -662,15 +674,13 @@ void App::onKey(unsigned long keysym, const std::string& text, bool ctrl) {
     }
   }
   if (keysym == 'd' || keysym == 'D') {
-    if (phase_ == Phase::Betting || phase_ == Phase::Holding) primaryAction();
-    return;
+    if (phase_ == Phase::Betting || phase_ == Phase::Holding) {
+      primaryAction();
+      return;
+    }
   }
   if (phase_ == Phase::Holding && keysym >= '1' && keysym <= '5') {
     toggleHold(static_cast<int>(keysym - '1'));
-    return;
-  }
-  if (keysym == 'q' || keysym == 'Q') {
-    if (phase_ == Phase::NameEntry) quit_ = true;
     return;
   }
 
@@ -989,14 +999,15 @@ void App::drawDoublePanel(Canvas& c) {
   const int tx = L_.redLabel.x + px(16);
   const char* subtitle = canDouble
                              ? "válassz színt, és duplázd a nyereményed"
-                             : (canCollect ? "a duplázás lezárult" : "most nem elérhető");
+                             : (phase_ == Phase::DoubleLost ? "nem talált - a nyeremény elveszett"
+                                           : (canCollect ? "a duplázás lezárult" : "most nem elérhető"));
   c.drawText(font(17), tx, p.y + px(10), "DUPLÁZÁS", kGold);
   c.drawText(font(14), tx, p.y + px(34), subtitle, rgb(178, 204, 200));
   if (winAmount_ > 0)
     c.drawTextRight(font(16), p.x + p.w - px(18), p.y + px(14),
                     "Nyeremény: " + formatFt(winAmount_), kGold);
 
-  if (!canDouble && !canCollect) {
+  if (!canDouble && !canCollect && phase_ != Phase::DoubleLost) {
     c.drawTextCentered(font(15),
                        Rect{L_.redBtn.x, L_.redBtn.y,
                             L_.blackBtn.x + L_.blackBtn.w - L_.redBtn.x, px(50)},
@@ -1005,9 +1016,18 @@ void App::drawDoublePanel(Canvas& c) {
     return;
   }
 
-  drawButton(c, L_.redBtn, "PIROS", kRed, canDouble, canDouble, false);
-  drawButton(c, L_.blackBtn, "FEKETE", kBlackBtn, canDouble, canDouble, false);
-  drawButton(c, L_.collectBtn, "FELÍR", kGreen, canCollect, false, false);
+  const bool lost = (phase_ == Phase::DoubleLost);
+  if (lost) {
+    c.fillRoundRect(L_.redBtn, px(12), rgb(28, 34, 40));
+    c.fillRoundRect(L_.blackBtn, px(12), rgb(28, 34, 40));
+    c.drawTextCentered(font(17), L_.redBtn, "PIROS", rgb(120, 130, 140));
+    c.drawTextCentered(font(17), L_.blackBtn, "FEKETE", rgb(120, 130, 140));
+  } else {
+    drawButton(c, L_.redBtn, "PIROS", kRed, canDouble, canDouble, false);
+    drawButton(c, L_.blackBtn, "FEKETE", kBlackBtn, canDouble, canDouble, false);
+  }
+  drawButton(c, L_.collectBtn, lost ? "TOVÁBB" : "FELÍR", kGreen, canCollect || lost,
+             false, false);
 
   if (canCollect && !canDouble) {
     c.drawTextCentered(font(13),
@@ -1015,6 +1035,12 @@ void App::drawDoublePanel(Canvas& c) {
                             L_.collectBtn.w, px(18)},
                        "a nyeremény hozzáadása az egyenleghez",
                        rgb(170, 196, 192));
+  } else if (lost) {
+    c.drawTextCentered(font(13),
+                       Rect{L_.collectBtn.x, L_.collectBtn.y + L_.collectBtn.h + px(2),
+                            L_.collectBtn.w, px(18)},
+                       "a nyeremény elveszett - jöhet a következő kör",
+                       rgb(214, 170, 170));
   }
 }
 
@@ -1301,7 +1327,8 @@ void App::layoutButtons() {
     bool canDouble = winAmount_ > 0 && phase_ == Phase::Showdown;
     buttons_.push_back({Btn::Red, L_.redBtn, canDouble, true});
     buttons_.push_back({Btn::Black, L_.blackBtn, canDouble, true});
-    buttons_.push_back({Btn::Collect, L_.collectBtn, winAmount_ > 0, true});
+    buttons_.push_back({Btn::Collect, L_.collectBtn,
+                        winAmount_ > 0 || phase_ == Phase::DoubleLost, true});
   }
   if (phase_ != Phase::NameEntry && phase_ != Phase::Bankrupt)
     buttons_.push_back({Btn::NewName, newNameRect(), true, true});

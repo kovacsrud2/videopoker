@@ -1,27 +1,65 @@
-# Video Póker – Jacks or Better (C++ / X11)
+# Video Póker – Jacks or Better (C++)
 
-Grafikus video póker játék C++ nyelven, a repóban található `cards/` kártyaképekkel.
+Grafikus video póker Windows 10-re (**videopoker.exe**) és Linuxra (X11),
+a repóban található `cards/` kártyaképekkel.
 A Jacks or Better szabályai szerint **csak a J pár vagy annál jobb kombináció nyer**.
 
 ![Névbekérés](docs/screenshots/01-nev-bekeres.jpg)
 
-## Fordítás és futtatás
+## Windows 10 – a legegyszerűbb út
+
+A program natív Windows-alkalmazásként is fut, **nincs szükség WSL-re, X
+szerverre vagy bármilyen futtatókörnyezetre** – csak egy `.exe` és a `cards/`
+mappa kell mellette.
+
+### 1. telepíts egy C++ fordítót (MinGW-w64)
+
+PowerShellben:
+
+```powershell
+winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT
+```
+
+(Alternatíva: [MSYS2](https://www.msys2.org/) → `pacman -S mingw-w64-x86_64-gcc`,
+vagy a [winlibs.com](https://winlibs.com/) GCC+MinGW csomagja. Visual Studio is
+jó, de a legegyszerűbb a fenti.)
+
+### 2. töltsd le és fordítsd le a játékot
+
+```powershell
+git clone -b arena/e8f032da-videopoker https://github.com/kovacsrud2/videopoker.git
+cd videopoker
+powershell -ExecutionPolicy Bypass -File build_win.ps1
+```
+
+Vagy parancssorból: `build_win.bat`.
+
+A kész program: **`dist\videopoker.exe`**, mellette a `dist\cards\` mappával.
+Indítás: `dist\videopoker.exe` (dupla kattintás is jó). Ha a `cards/` mappát
+áthelyezed az exe mellé, onnan is megtalálja.
+
+Az egyenlegek helye: `%APPDATA%\VideoPoker\scores.txt`.
+
+> Ha a Windows „megvédte a számítógépet” figyelmeztetést mutat az exe-nél, az a
+> saját gépen fordított, aláíratlan programnál normális: *További információ →
+> Futtatás mindenképp*.
+
+## Linux – fordítás és futtatás
 
 ```bash
 make          # -> build/videopoker
 ./build/videopoker
 ```
 
-vagy egy lépésben:
-
-```bash
-make run
-```
+vagy egy lépésben: `make run`
 
 **Követelmények:** C++17-as fordító (g++/clang++), `make`, és egy X11-es grafikus
-környezet. A játék **csak az X11 futásidejű könyvtárát** használja (`libX11.so.6`) –
-nincs szükség SDL-re, GTK-ra, Qt-ra, sem X11 fejlesztői csomagra, sem külső kép-,
-illetve font-könyvtárra:
+környezet (X11 vagy Wayland XWayland-del).
+
+**Nincs külső függőség:** a Windows-os változat csak a Windows rendszerkönyvtárait
+(GDI, user32) használja, a Linux-os csak az X11 futásidejű könyvtárát
+(`libX11.so.6`) – nincs szükség SDL-re, GTK-ra, Qt-ra, sem X11 fejlesztői
+csomagra, sem külső kép-, illetve font-könyvtárra:
 
 * a PNG-ket saját dekóder olvassa (saját inflate implementáció, zlib nélkül),
 * a szövegek saját beépített bitmap-fonttal jelennek meg (a magyar ékezetes
@@ -66,9 +104,10 @@ cd build && ./videopoker
 7. **Felír.** A duplázás (sikeres vagy sikertelen) után, illetve közvetlenül a
    kiértékelés után a **FELÍR** gombbal kerül a nyeremény az egyenlegre. Ezzel a
    duplázási lehetőség lezárul, és csak a következő nyerő kéznél nyílik meg újra.
-8. **Mentés.** Minden játék után a program menti az egyenleget
-   (`~/.local/share/videopoker/scores.txt`, név szerint). Ha ez nem írható, a
-   `videopoker_scores.txt` fájlt használja.
+8. **Mentés.** Minden játék után a program menti az egyenleget név szerint
+   (Windows: `%APPDATA%\VideoPoker\scores.txt`, Linux:
+   `~/.local/share/videopoker/scores.txt`). Ha ez nem írható, a munkakönyvtárban
+   lévő `videopoker_scores.txt` fájlt használja.
 9. **Csőd.** Ha a játékos minden pénzét elveszti, a játék véget ér, és **ezzel a
    névvel többé nem lehet játszani** (a program ezt a nevet 0 egyenleggel tartja
    nyilván, és elutasítja a belépést). **Új névvel** viszont újra lehet kezdeni,
@@ -113,32 +152,45 @@ Az **A-2-3-4-5** sor („wheel”) szintén érvényes sornak számít, de nem R
 |---|---|
 | ![](docs/screenshots/04-nyeremeny-duplazas.jpg) | ![](docs/screenshots/05-sikeres-duplazas.jpg) |
 
-| Vége a játéknak |
-|---|
-| ![](docs/screenshots/06-vege-a-jateknak.jpg) |
+| Sikertelen duplázás – TOVÁBB | Vége a játéknak |
+|---|---|
+| ![](docs/screenshots/05-sikertelen-duplazas.jpg) | ![](docs/screenshots/06-vege-a-jateknak.jpg) |
 
 ## Felépítés
 
 ```
 src/game.h, game.cpp      játéklogika: kártya, pakli, kézértékelés, kifizetés,
-                          játékos-egyenlegek mentése (X11-től független)
+                          játékos-egyenlegek mentése (platformfüggetlen)
 src/image.h, image.cpp    saját PNG-dekóder (inflate implementációval)
 src/font.h                beépített bitmap-font (generált, lásd tools/gen_font.py)
 src/canvas.h, canvas.cpp  szoftveres rajzoló (formák, átlátszóság, szöveg)
 src/ui.h, ui.cpp          a játék állapotgépe, elrendezés és a teljes felület
+                          (platformfüggetlen)
+src/app_host.h/.cpp       közös gazdagép-réteg: init, frame, billentyű-leképezés
+                          – ezt használja a Windows és a Linux változat is
+src/platform.h            UTF-8 útvonalak, exe-mappa, mentési hely (Win/Linux)
+src/win32_main.cpp        Windows: ablak, eseményhurok, GDI megjelenítés
 src/x11.h                 a szükséges Xlib deklarációk (fejléc nélkül)
-src/main.cpp              X11 ablak, eseményhurok, megjelenítés
+src/main.cpp              Linux/X11: ablak, eseményhurok, XPutImage
+build_win.ps1, .bat       Windows-os fordítás (MinGW-w64), dist\videopoker.exe
 tests/test_game.cpp       egységek- és folyamattesztek (X nélkül futtathatók)
 tools/gen_font.py         a src/font.h újragenerálása (DejaVuSans alapján)
 tools/screenshot_main.cpp felület-renderelés PNG-be, X szerver nélkül
+tools/win_stub/windows.h  stub a win32_main.cpp szintaxis-ellenőrzéséhez Linuxon
 ```
+
+A logika és a felület teljesen platformfüggetlen; a két platform csak az ablakot
+és a kész pixel-puffer megjelenítését adja hozzá (X11 `XPutImage`, illetve GDI
+`SetDIBitsToDevice`).
 
 ## Fejlesztés
 
 ```bash
 make test          # tesztek: kézértékelés, mentés, teljes játékmenet
-                   # gombkattintásokkal, csőd és névletiltás, PNG-dekódolás
+                   # gombkattintásokkal, csőd és névletiltás, PNG-dekódolás,
+                   # valamint a közös gazdagép-réteg (billentyűutak)
 make screenshots   # a felület PNG-be renderelése (build/shots)
+make win-check     # a Windows-os kód szintaxis-ellenőrzése (stub windows.h)
 make fonts         # a beépített font újragenerálása
 make clean
 ```

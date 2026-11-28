@@ -201,6 +201,7 @@ class App {
   void evaluateShowdown();
   void didDouble(bool won);
   void collectWinnings();
+  void nextRoundAfterLoss();
   void goBetting(const std::string& msg);
   void saveBalance();
   void checkBankrupt();

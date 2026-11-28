@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <fstream>
 #include <sstream>
+
+#include "platform.h"
 
 namespace vp {
 
@@ -151,10 +154,18 @@ Card Deck::draw() {
 
 bool PlayerStore::load(const std::string& path) {
   balances_.clear();
-  std::ifstream in(path);
-  if (!in) return false;
+  FILE* fp = openUtf8(path, "rb");
+  if (!fp) return false;
+  std::string content;
+  char buf[4096];
+  size_t n;
+  while ((n = std::fread(buf, 1, sizeof(buf), fp)) > 0) content.append(buf, n);
+  std::fclose(fp);
+
+  std::istringstream in(content);
   std::string line;
   while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
     if (line.empty()) continue;
     std::istringstream ss(line);
     std::string name;
@@ -167,10 +178,14 @@ bool PlayerStore::load(const std::string& path) {
 }
 
 bool PlayerStore::save(const std::string& path) const {
-  std::ofstream out(path, std::ios::trunc);
-  if (!out) return false;
-  for (const auto& kv : balances_) out << kv.first << '\t' << kv.second << '\n';
-  return static_cast<bool>(out);
+  FILE* fp = openUtf8(path, "wb");
+  if (!fp) return false;
+  for (const auto& kv : balances_) {
+    std::string line = kv.first + "\t" + std::to_string(kv.second) + "\n";
+    std::fwrite(line.data(), 1, line.size(), fp);
+  }
+  std::fclose(fp);
+  return true;
 }
 
 bool PlayerStore::exists(const std::string& name) const {

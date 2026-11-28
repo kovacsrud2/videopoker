@@ -42,6 +42,8 @@
 [Bb]uild/
 [Bb]uild-*/
 cmake-build-*/
+# Windows-os fordítás kimenete
+dist/
 
 # CMake generated files
 CMakeFiles/

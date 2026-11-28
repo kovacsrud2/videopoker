@@ -6,8 +6,10 @@
 #include <string>
 #include <vector>
 
+#include "app_host.h"
 #include "game.h"
 #include "image.h"
+#include "platform.h"
 #include "ui.h"
 
 using namespace vp;
@@ -297,8 +299,11 @@ static void testGameFlow(Assets& assets) {
       CHECK(app.debugPhase() == Phase::DoubleLost);
       CHECK(app.debugWin() == 0);
       CHECK(app.debugBalance() == balanceAfterDeal);
-      app.debugClick(app.debugRects().deal);
+      // a duplázás után Enterrel (vagy a FELÍR-rel) lehet továbblépni
+      CHECK(app.debugPhase() == Phase::DoubleLost);
+      app.debugClick(app.debugRects().collect);
       CHECK(app.debugPhase() == Phase::Betting);
+      CHECK(app.debugBalance() == balanceAfterDeal);
     }
   } else {
     // nincs nyeremény: a FELÍR nem ad hozzá semmit, Enterrel új kör indul
@@ -470,6 +475,89 @@ static void testAllCards() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// A platformfüggetlen gazdagép-réteg: init, méretezés, frame, billentyű-utak
+// (ezt használja a Linux/X11 és a Windows/GDI változat is)
+// ---------------------------------------------------------------------------
+static void testAppHost() {
+  std::printf("[7] Közös gazdagép-réteg (AppHost)\n");
+  vp::AppHost host;
+  CHECK(host.init());
+  if (!host.lastError().empty())
+    std::printf("    hiba: %s\n", host.lastError().c_str());
+  CHECK(!host.cardsDir().empty());
+  CHECK(!host.savePath().empty());
+  CHECK(host.width() == 1280 && host.height() == 820);
+
+  host.setSize(1000, 640);
+  CHECK(host.width() == 1000 && host.height() == 640);
+  host.renderFrame();
+  CHECK(host.canvas().px.size() == static_cast<size_t>(1000) * 640);
+
+  // név beírása Char-eseményekkel (így megy Windowson és X11-en is)
+  auto typeText = [&](const std::string& utf8) {
+    size_t i = 0;
+    while (i < utf8.size()) {
+      unsigned char c = static_cast<unsigned char>(utf8[i]);
+      vp::KeyEvent ev;
+      ev.key = vp::Key::Char;
+      ev.text = utf8.substr(i, 1);
+      ev.ch = c;
+      if (c >= 0xC0) {
+        // többbájtos UTF-8: együtt adjuk át, a kódpontot kiszámolva
+        size_t len = (c >> 4) == 0xE ? 3 : 2;
+        ev.text = utf8.substr(i, len);
+        ev.ch = c < 0xE0 ? static_cast<char32_t>(((c & 0x1F) << 6) |
+                                                (static_cast<unsigned char>(utf8[i + 1]) & 0x3F))
+                         : static_cast<char32_t>(((c & 0x0F) << 12) |
+                                                 ((static_cast<unsigned char>(utf8[i + 1]) & 0x3F) << 6) |
+                                                 (static_cast<unsigned char>(utf8[i + 2]) & 0x3F));
+        i += len;
+      } else {
+        i += 1;
+      }
+      host.onKey(ev);
+    }
+  };
+  auto press = [&](vp::Key k) {
+    vp::KeyEvent ev;
+    ev.key = k;
+    host.onKey(ev);
+  };
+
+  typeText("J\xC3\xA1nos");  // "János"
+  press(vp::Key::Enter);
+  CHECK(host.app().debugPhase() == vp::Phase::Betting);
+  CHECK(host.app().debugName() == "J\xC3\xA1nos");
+  CHECK(host.app().debugBalance() == 5000);
+
+  // tét beírása a billentyűzettel + Enter
+  host.app().debugClick(host.app().debugRects().betValue);
+  typeText("250");
+  press(vp::Key::Enter);
+  CHECK(host.app().debugBet() == 250);
+
+  // osztás, tartás szóközzel, csere Enterrel
+  press(vp::Key::Enter);  // osztás
+  CHECK(host.app().debugPhase() == vp::Phase::Holding);
+  press(vp::Key::Space);
+  CHECK(host.app().debugHolds()[0]);
+  press(vp::Key::Enter);  // csere
+  CHECK(host.app().debugPhase() == vp::Phase::Showdown);
+
+  // Escape a névbekérőnél törli a beírt nevet
+  host.app().debugClick(host.app().debugRects().collect);  // felírás / tovább
+  host.app().debugClick(host.app().debugRects().newName);
+  CHECK(host.app().debugPhase() == vp::Phase::NameEntry);
+  typeText("Teszt");
+  press(vp::Key::Escape);
+  press(vp::Key::Enter);
+  // Escape után üres a mező, ezért hibaüzenet kell, hogy legyen
+  CHECK(host.app().debugPhase() == vp::Phase::NameEntry);
+  CHECK(!host.app().debugError().empty());
+  std::remove(host.savePath().c_str());
+}
+
 int main() {
   Assets assets;
   assets.load("cards");
@@ -484,6 +572,7 @@ int main() {
   testBankruptcy(assets);
   testRenderSizes(assets);
   testAllCards();
+  testAppHost();
 
   std::printf("\n%d ellenőrzés, %d hiba\n", gChecks, gFailures);
   return gFailures == 0 ? 0 : 1;

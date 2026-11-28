@@ -2,6 +2,8 @@
 
 #include <cstring>
 
+#include "platform.h"
+
 namespace vp {
 
 namespace {
@@ -332,7 +334,7 @@ bool zlibInflate(const unsigned char* data, size_t size,
 }
 
 bool Image::loadPng(const std::string& path) {
-  FILE* f = std::fopen(path.c_str(), "rb");
+  FILE* f = openUtf8(path, "rb");
   if (!f) return false;
   std::fseek(f, 0, SEEK_END);
   long sz = std::ftell(f);
