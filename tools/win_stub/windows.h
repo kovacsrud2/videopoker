@@ -147,8 +147,23 @@ using WNDPROC = LRESULT (*)(HWND, UINT, WPARAM, LPARAM);
 #define DIB_RGB_COLORS 0
 #define MB_OK 0
 #define MB_ICONERROR 0x10
-#define IDC_ARROW (reinterpret_cast<LPCWSTR>(32512))
-#define IDI_APPLICATION (reinterpret_cast<LPCWSTR>(32512))
+// Az igazi windows.h-ban ezek MAKEINTRESOURCEA/W: ANSI felépítésben char*,
+// UNICODE-dal wchar_t*. Így a stub ugyanazt a típushibát jelzi, mint a MinGW.
+// Pontosan úgy, ahogy a valódi winuser.h:
+//   #define MAKEINTRESOURCEA(i) ((LPSTR)((ULONG_PTR)((WORD)(i))))
+#define MAKEINTRESOURCEA(i) \
+  (reinterpret_cast<LPSTR>(static_cast<UINT_PTR>(static_cast<WORD>(i))))
+#define MAKEINTRESOURCEW(i) \
+  (reinterpret_cast<LPCWSTR>(static_cast<UINT_PTR>(static_cast<WORD>(i))))
+#ifdef UNICODE
+#define MAKEINTRESOURCE MAKEINTRESOURCEW
+#define IDC_ARROW MAKEINTRESOURCEW(32512)
+#define IDI_APPLICATION MAKEINTRESOURCEW(32512)
+#else
+#define MAKEINTRESOURCE MAKEINTRESOURCEA
+#define IDC_ARROW MAKEINTRESOURCEA(32512)
+#define IDI_APPLICATION MAKEINTRESOURCEA(32512)
+#endif
 #ifndef TRUE
 #define TRUE 1
 #endif

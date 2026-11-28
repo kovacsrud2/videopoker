@@ -244,10 +244,14 @@ static int runApp(HINSTANCE hInstance, int nCmdShow) {
   wc.style = CS_HREDRAW | CS_VREDRAW | CS_OWNDC;
   wc.lpfnWndProc = wndProc;
   wc.hInstance = hInstance;
-  wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+  // Az IDC_ARROW / IDI_APPLICATION makró felépítésfüggő: ANSI módban char*
+  // (MAKEINTRESOURCEA), UNICODE módban wchar_t* (MAKEINTRESOURCEW) - a *W
+  // függvények viszont mindig LPCWSTR-t várnak. A numerikus erőforrás-azonosító
+  // mindkét esetben ugyanaz, ezért pointerként castoljuk (mindkét módban érvényes).
+  wc.hCursor = LoadCursorW(nullptr, reinterpret_cast<LPCWSTR>(IDC_ARROW));
   wc.hbrBackground = nullptr;
   wc.lpszClassName = L"VideoPokerWindow";
-  wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+  wc.hIcon = LoadIconW(nullptr, reinterpret_cast<LPCWSTR>(IDI_APPLICATION));
   if (!RegisterClassExW(&wc)) {
     showError("Nem sikerült regisztrálni az ablakosztályt.");
     return 1;

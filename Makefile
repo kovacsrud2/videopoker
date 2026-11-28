@@ -64,7 +64,9 @@ fonts:
 # Linuxon, MinGW nélkül is elkapja a tipikus hibákat.
 win-check:
 	$(CXX) $(CXXFLAGS) -fsyntax-only -Itools/win_stub -D_WIN32 src/win32_main.cpp
-	@echo "win32_main.cpp: szintaxis rendben"
+	$(CXX) $(CXXFLAGS) -fsyntax-only -Itools/win_stub -D_WIN32 -DUNICODE -D_UNICODE \
+		src/win32_main.cpp
+	@echo "win32_main.cpp: szintaxis rendben (ANSI es UNICODE felépítésben is)"
 
 clean:
 	rm -rf $(BUILD)
