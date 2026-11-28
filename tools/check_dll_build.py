@@ -186,15 +186,28 @@ def main():
     if not loads:
         problems.append("src/game.cpp: nem található a PlayerStore")
 
-    # --- 5) a Windows-os build szkriptek is fordítsák a secure_store.cpp-t ---
+    # --- 5) a mentés-titkosítás header-only legyen ---
+    # A külön .cpp fájl kimaradhat a Code::Blocks buildből (kézzel szerkesztett
+    # szerkezet), ekkor a linker „undefined reference to vp::secureSeal” hibát
+    # ad. Ezért a megvalósítás a fejlécben van, inline függvényekkel.
+    sec_h = read("src/secure_store.h")
+    for fn in ("sha256", "secureSeal", "secureOpen", "looksSealed"):
+        if not re.search(r"inline\s+(?:void|bool|std::string)\s+" + fn + r"\s*\(", sec_h):
+            problems.append(
+                f"src/secure_store.h: a(z) {fn} nincs inline megvalósítva a "
+                "fejlécben (header-only kell, különben a Code::Blocks kihagyja)")
+    sec_cpp = read("src/secure_store.cpp")
+    for fn in ("sha256", "secureSeal", "secureOpen", "looksSealed"):
+        if re.search(r"^\s*(?:void|bool|std::string)\s+" + fn + r"\s*\(.*\)\s*\{",
+                     sec_cpp, re.M):
+            problems.append(
+                f"src/secure_store.cpp: a(z) {fn} definíciója itt van - ha ez a "
+                "fájl kimarad a buildből, a linker nem találja (header-only kell)")
+    # a Windows-os build szkriptek fordítsák a játék összes .cpp-jét
     for script in ("build_win.bat", "build_win.ps1"):
         text = read(script)
-        if "secure_store.cpp" not in text:
-            problems.append(
-                f"{script}: nincs benne a src/secure_store.cpp (undefined "
-                "reference a secureSeal/secureOpen/sha256-re)")
-        for unit in ("game.cpp", "ui.cpp", "cards_loader.cpp"):
-            if unit not in text:
+        for unit in ("game.cpp", "ui.cpp", "cards_loader.cpp", "app_host.cpp"):
+            if unit.endswith(".cpp") and unit not in text:
                 problems.append(f"{script}: nincs benne a src/{unit}")
 
     if problems:

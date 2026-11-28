@@ -18,8 +18,7 @@ BUILD    := build
 BIN      := $(BUILD)/videopoker
 
 SRCS     := src/main.cpp src/app_host.cpp src/ui.cpp src/game.cpp \
-            src/canvas.cpp src/image.cpp src/cards_loader.cpp \
-            src/secure_store.cpp
+            src/canvas.cpp src/image.cpp src/cards_loader.cpp
 OBJS     := $(patsubst src/%.cpp,$(BUILD)/%.o,$(SRCS))
 
 TEST_BIN := $(BUILD)/tests
@@ -63,7 +62,7 @@ run: $(BIN)
 
 # A tesztek és a screenshot-eszköz nem linkel X11-et (a logika/UI X-től független).
 CORE_SRCS := src/app_host.cpp src/ui.cpp src/game.cpp src/canvas.cpp src/image.cpp \
-             src/cards_loader.cpp src/secure_store.cpp
+             src/cards_loader.cpp
 
 # A kártyaképek modulja: a kártyaképek a "DLL" fájl végére csomagolva.
 # A modul a kepeket beolvasas utan azonnal elengedi, de Linuxon a futo
@@ -112,8 +111,7 @@ fonts:
 
 # A Windows-os (win32_main.cpp) kód szintaktikai ellenőrzése a windows.h stubbal -
 # Linuxon, MinGW nélkül is elkapja a tipikus hibákat.
-WIN_CHECK_SRCS := src/win32_main.cpp src/cards_dll.cpp src/cards_loader.cpp \
-                  src/secure_store.cpp
+WIN_CHECK_SRCS := src/win32_main.cpp src/cards_dll.cpp src/cards_loader.cpp
 win-check:
 	@for f in $(WIN_CHECK_SRCS); do \
 	  $(CXX) $(CXXFLAGS) $(CPPFLAGS) -fsyntax-only -Itools/win_stub -D_WIN32 \

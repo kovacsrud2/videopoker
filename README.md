@@ -216,7 +216,7 @@ cd build && ./videopoker
 ## A mentésfájlok védelme
 
 A két mentésfájl **nem olvasható szöveg**, hanem bináris, titkosított és
-pecsételt formátum (a `src/secure_store.cpp` állítja elő):
+pecsételt formátum (a `src/secure_store.h` állítja elő, header-only):
 
 | Fájl | Tartalom |
 |---|---|
