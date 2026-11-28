@@ -24,7 +24,24 @@ winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT
 vagy a [winlibs.com](https://winlibs.com/) GCC+MinGW csomagja. Visual Studio is
 jó, de a legegyszerűbb a fenti.)
 
-### 2. töltsd le és fordítsd le a játékot
+### 2a. Code::Blocks-szal (kényelmes)
+
+A repóban van kész Code::Blocks projekt: **`videopoker.cbp`**.
+
+1. Code::Blocks → `File → Open…` → `videopoker.cbp`
+2. `Build → Build and run` (**F9**)
+
+Az eredmény: `bin\Release\videopoker.exe`. A futtatáshoz a munkakönyvtár a
+projekt gyökere (ahol a `cards\` mappa van) — ha a programot később máshonnan
+indítod, másold a `cards\` mappát az exe mellé.
+
+A projekt a MinGW 64 bites fordítót használja (Code::Blocks alapértelmezés).
+Ha 32 bites MinGW-d van, vagy más helyen: `Settings → Compiler… → Toolchain
+executables` → állítsd be a saját MinGW mappáját. A kód 32 és 64 biten is
+fordul; a `win32_main.cpp` mindkét belépési pontot (`wWinMain`/`WinMain`)
+tartalmazza, így a Code::Blocks alap- és „GUI application” sablonjával is linkel.
+
+### 2b. Parancssorból
 
 ```powershell
 git clone -b arena/e8f032da-videopoker https://github.com/kovacsrud2/videopoker.git
@@ -172,6 +189,7 @@ src/platform.h            UTF-8 útvonalak, exe-mappa, mentési hely (Win/Linux)
 src/win32_main.cpp        Windows: ablak, eseményhurok, GDI megjelenítés
 src/x11.h                 a szükséges Xlib deklarációk (fejléc nélkül)
 src/main.cpp              Linux/X11: ablak, eseményhurok, XPutImage
+videopoker.cbp            Code::Blocks projekt (Windows, MinGW) - F9-cel fordul
 build_win.ps1, .bat       Windows-os fordítás (MinGW-w64), dist\videopoker.exe
 tests/test_game.cpp       egységek- és folyamattesztek (X nélkül futtathatók)
 tools/gen_font.py         a src/font.h újragenerálása (DejaVuSans alapján)

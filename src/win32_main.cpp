@@ -217,7 +217,11 @@ void showError(const std::string& text) {
 
 }  // namespace
 
-int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
+// A tényleges indítás. Két belépési pont hívja:
+//  * wWinMain  - ha a linkelés -municode-dal történik (build_win.ps1/.bat)
+//  * WinMain   - ha a Code::Blocks alapértelmezett MinGW sablonjával linkelünk
+// Így a projekt bármelyik beállítással elindul.
+static int runApp(HINSTANCE hInstance, int nCmdShow) {
   SetProcessDPIAware();
 
   if (!gHost.init()) {
@@ -299,4 +303,13 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
     DispatchMessageW(&msg);
   }
   return 0;
+}
+
+int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
+  return runApp(hInstance, nCmdShow);
+}
+
+// Konzolos alrendszerrel linkelve is legyen belépési pont (Code::Blocks).
+int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow) {
+  return runApp(hInstance, nCmdShow);
 }

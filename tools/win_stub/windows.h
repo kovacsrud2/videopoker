@@ -42,6 +42,7 @@ using PVOID = void*;
 using LPVOID = void*;
 using UINT_PTR = unsigned long long;
 using PWSTR = wchar_t*;
+using LPSTR = char*;
 #define CALLBACK
 #define WINAPI
 #define LOWORD(l) (static_cast<unsigned short>(static_cast<DWORD>(l) & 0xffff))
