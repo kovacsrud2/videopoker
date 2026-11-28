@@ -276,7 +276,10 @@ HRSRC FindResourceW(HMODULE module, LPCWSTR name, LPCWSTR type);
 DWORD SizeofResource(HMODULE module, HRSRC res);
 HGLOBAL LoadResource(HMODULE module, HRSRC res);
 void* LockResource(HGLOBAL handle);
-void* GetProcAddress(HMODULE module, const char* name);
+// Mint a valódi MinGW-ben: FARPROC, nem void* - így a win-check ugyanazt a
+// -Wcast-function-type figyelmeztetést adja, mint a Windows-os build.
+typedef long long (*FARPROC)();
+FARPROC GetProcAddress(HMODULE module, const char* name);
 BOOL FreeLibrary(HMODULE module);
 
 #endif  // VIDEOPOKER_WIN_STUB_WINDOWS_H

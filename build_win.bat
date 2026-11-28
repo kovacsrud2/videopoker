@@ -30,7 +30,7 @@ if not exist %OUTDIR% mkdir %OUTDIR%
 echo Forditas (jatek)...
 %CXX% -std=c++17 -O2 -municode -Isrc ^
   src\win32_main.cpp src\app_host.cpp src\ui.cpp src\game.cpp ^
-  src\canvas.cpp src\image.cpp src\cards_loader.cpp ^
+  src\canvas.cpp src\image.cpp src\cards_loader.cpp src\secure_store.cpp ^
   -o %EXE% ^
   -static -static-libgcc -static-libstdc++ ^
   -lgdi32 -luser32 -lkernel32
@@ -87,7 +87,7 @@ if not errorlevel 1 (
 echo Jatek ujralinkelese a beagyazott kepekkel...
 %CXX% -std=c++17 -O2 -municode -Isrc ^
   src\win32_main.cpp src\app_host.cpp src\ui.cpp src\game.cpp ^
-  src\canvas.cpp src\image.cpp src\cards_loader.cpp ^
+  src\canvas.cpp src\image.cpp src\cards_loader.cpp src\secure_store.cpp ^
   %RESOBJ% -o %EXE% ^
   -static -static-libgcc -static-libstdc++ ^
   -lgdi32 -luser32 -lkernel32

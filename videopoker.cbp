@@ -93,6 +93,12 @@
 		<Unit filename="src\image.cpp" />
 		<Unit filename="src\image.h" />
 		<Unit filename="src\platform.h" />
+		<Unit filename="src\secure_store.cpp" />
+		<Unit filename="src\secure_store.h" />
+		<Unit filename="src\x11.h" />
+		<Unit filename="src\main.cpp">
+			<Option target="none" />
+		</Unit>
 		<Unit filename="src\ui.cpp" />
 		<Unit filename="src\ui.h" />
 		<Extensions>

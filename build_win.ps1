@@ -61,7 +61,7 @@ $exe = Join-Path $outDir "videopoker.exe"
 $sources = @(
     "src\win32_main.cpp", "src\app_host.cpp", "src\ui.cpp",
     "src\game.cpp", "src\canvas.cpp", "src\image.cpp",
-    "src\cards_loader.cpp"
+    "src\cards_loader.cpp", "src\secure_store.cpp"
 )
 
 $staticLinks = @("-static", "-static-libgcc", "-static-libstdc++")

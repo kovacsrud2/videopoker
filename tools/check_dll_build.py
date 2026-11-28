@@ -186,6 +186,17 @@ def main():
     if not loads:
         problems.append("src/game.cpp: nem található a PlayerStore")
 
+    # --- 5) a Windows-os build szkriptek is fordítsák a secure_store.cpp-t ---
+    for script in ("build_win.bat", "build_win.ps1"):
+        text = read(script)
+        if "secure_store.cpp" not in text:
+            problems.append(
+                f"{script}: nincs benne a src/secure_store.cpp (undefined "
+                "reference a secureSeal/secureOpen/sha256-re)")
+        for unit in ("game.cpp", "ui.cpp", "cards_loader.cpp"):
+            if unit not in text:
+                problems.append(f"{script}: nincs benne a src/{unit}")
+
     if problems:
         for p in problems:
             print("HIBA: " + p)

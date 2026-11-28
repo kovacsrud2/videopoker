@@ -209,32 +209,28 @@ bool CardsModule::load(const std::string& dirHint,
     if (!h) continue;
     void* handle = h;
 #endif
-    // a szükséges függvények
-    auto versionFn = reinterpret_cast<int (*)()>(
+    // A szükséges függvények. A MinGW a GetProcAddress-et FARPROC-ként
+    // deklarálja, amit a g++ -Wextra -Wcast-function-type figyelmeztetéssel
+    // jelöl, ha közvetlenül függvénytípusra castolunk. Ezért a mutatót először
+    // void*-on keresztül vesszük át (az objektum-mutató <-> FARPROC átalakítás
+    // nem vált ki figyelmeztetést), majd abból castolunk a valódi típusra.
+    auto procAddress = [&](const char* name) -> void* {
 #ifdef _WIN32
-        GetProcAddress(static_cast<HMODULE>(handle), VP_CARDS_FN_VERSION));
+      return reinterpret_cast<void*>(GetProcAddress(static_cast<HMODULE>(handle),
+                                                   name));
 #else
-        dlsym(handle, VP_CARDS_FN_VERSION));
+      return dlsym(handle, name);
 #endif
-    auto countFn = reinterpret_cast<int (*)()>(
-#ifdef _WIN32
-        GetProcAddress(static_cast<HMODULE>(handle), VP_CARDS_FN_COUNT));
-#else
-        dlsym(handle, VP_CARDS_FN_COUNT));
-#endif
+    };
+    auto versionFn =
+        reinterpret_cast<int (*)()>(procAddress(VP_CARDS_FN_VERSION));
+    auto countFn =
+        reinterpret_cast<int (*)()>(procAddress(VP_CARDS_FN_COUNT));
     auto indexFn = reinterpret_cast<int (*)(int, VpCardEntry*)>(
-#ifdef _WIN32
-        GetProcAddress(static_cast<HMODULE>(handle), VP_CARDS_FN_INDEX));
-#else
-        dlsym(handle, VP_CARDS_FN_INDEX));
-#endif
+        procAddress(VP_CARDS_FN_INDEX));
     auto readFn = reinterpret_cast<int (*)(int, const unsigned char**,
                                            unsigned int*)>(
-#ifdef _WIN32
-        GetProcAddress(static_cast<HMODULE>(handle), VP_CARDS_FN_READ));
-#else
-        dlsym(handle, VP_CARDS_FN_READ));
-#endif
+        procAddress(VP_CARDS_FN_READ));
 
     if (!versionFn || !countFn || !indexFn || !readFn) {
 #ifdef _WIN32
