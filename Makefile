@@ -34,7 +34,9 @@ CARD_IMAGES := $(wildcard cards/*.png)
 .PHONY: all run test screenshots clean fonts win-check cbp-check cards-module \
         cards-check dll-check cards-resource
 
-all: $(BIN) cards-module
+# A játék alapból egyetlen bináris (a képek bele vannak linkelve). A külön
+# .so (cards-module) csak fejlesztői tartalék, nem kell a fordításhoz.
+all: $(BIN)
 
 $(BUILD):
 	@mkdir -p $(BUILD)
@@ -55,7 +57,7 @@ $(BUILD)/cards_pack.o: $(CARD_IMAGES) $(PACK_CARDS) | $(BUILD)
 	python3 $(PACK_CARDS) --rc
 	python3 tools/embed_cards.py $(BIN)_embed $(BUILD)/cards_pack.o
 
-run: $(BIN) cards-module
+run: $(BIN)
 	./$(BIN)
 
 # A tesztek és a screenshot-eszköz nem linkel X11-et (a logika/UI X-től független).
@@ -89,7 +91,7 @@ $(TEST_BIN): $(TEST_SRC) $(CORE_SRCS) $(BUILD)/cards_pack.o | $(BUILD)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) $(TEST_SRC) $(CORE_SRCS) \
 		$(BUILD)/cards_pack.o -o $@
 
-test: $(TEST_BIN) cbp-check cards-check dll-check
+test: $(TEST_BIN) cbp-check dll-check
 	./$(TEST_BIN)
 
 # A Code::Blocks projekt minden célja statikusan linkeljen, különben az exe
@@ -101,7 +103,7 @@ $(SCREEN_BIN): tools/screenshot_main.cpp $(CORE_SRCS) $(BUILD)/cards_pack.o | $(
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) tools/screenshot_main.cpp $(CORE_SRCS) \
 		$(BUILD)/cards_pack.o -o $@ -l:libz.so.1 -ldl
 
-screenshots: $(SCREEN_BIN) cards-module
+screenshots: $(SCREEN_BIN)
 	./$(SCREEN_BIN) cards build/shots
 
 fonts:
