@@ -147,6 +147,35 @@ void Deck::shuffle(std::mt19937& rng) {
   pos_ = 0;
 }
 
+void Deck::exportState(std::vector<int>& out) const {
+  out.clear();
+  out.reserve(cards_.size() * 2 + 1);
+  for (const Card& c : cards_) {
+    out.push_back(c.rank);
+    out.push_back(c.suit);
+  }
+  out.push_back(static_cast<int>(pos_));
+}
+
+bool Deck::importState(const std::vector<int>& in) {
+  if (in.empty() || in.size() % 2 != 1) return false;
+  cards_.clear();
+  const size_t n = (in.size() - 1) / 2;
+  bool seen[4][15] = {{false}};
+  for (size_t i = 0; i < n; ++i) {
+    int rank = in[i * 2];
+    int suit = in[i * 2 + 1];
+    if (rank < 2 || rank > 14 || suit < 0 || suit > 3) return false;
+    if (seen[suit][rank]) return false;   // ismétlődő lap: érvénytelen
+    seen[suit][rank] = true;
+    cards_.push_back({rank, suit});
+  }
+  int pos = in.back();
+  if (pos < 0 || static_cast<size_t>(pos) > cards_.size()) return false;
+  pos_ = static_cast<size_t>(pos);
+  return true;
+}
+
 Card Deck::draw() {
   if (pos_ >= cards_.size()) reset();  // biztonsági újratöltés
   return cards_[pos_++];

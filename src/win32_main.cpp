@@ -196,11 +196,15 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
     }
 
     case WM_CLOSE:
+      // kilépéskor mentsük a félbeszakított játékot, hogy legközelebb
+      // ott lehessen folytatni, ahol a játékos abbahagyta
+      gHost.saveSession();
       gRunning = false;
       DestroyWindow(hwnd);
       return 0;
 
     case WM_DESTROY:
+      gHost.saveSession();
       KillTimer(hwnd, 1);
       PostQuitMessage(0);
       return 0;
@@ -286,6 +290,10 @@ static int runApp(HINSTANCE hInstance, int nCmdShow) {
   if (!hwnd) {
     showError("Nem sikerült létrehozni az ablakot.");
     return 1;
+  }
+
+  if (gHost.resumed()) {
+    SetWindowTextW(hwnd, L"Video Póker - Jacks or Better (folytatás)");
   }
 
   // kliensméret beállítása és a játéktér méretezése

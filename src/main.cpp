@@ -220,6 +220,8 @@ int main(int argc, char** argv) {
   }
 
   XMapWindow(gDpy, gWin);
+  if (gHost.resumed())
+    XStoreName(gDpy, gWin, "Video Póker - Jacks or Better (folytatás)");
   gHost.setSize(targetW, targetH);
   gHost.renderFrame();
   present();
@@ -257,7 +259,10 @@ int main(int argc, char** argv) {
           gHost.onKey(translateKey(&ev.xkey));
           break;
         case ClientMessage:
-          if (static_cast<Atom>(ev.xclient.data[0]) == gWmDelete) running = false;
+          if (static_cast<Atom>(ev.xclient.data[0]) == gWmDelete) {
+            gHost.saveSession();   // folytatható állapot mentése
+            running = false;
+          }
           break;
         default:
           break;
@@ -272,7 +277,10 @@ int main(int argc, char** argv) {
     gHost.renderFrame();
     present();
 
-    if (gHost.quitRequested()) running = false;
+    if (gHost.quitRequested()) {
+      gHost.saveSession();
+      running = false;
+    }
 
     struct timespec ts;
     ts.tv_sec = 0;
@@ -280,6 +288,7 @@ int main(int argc, char** argv) {
     nanosleep(&ts, nullptr);
   }
 
+  gHost.saveSession();   // biztonsági mentés kilépéskor
   if (gIC) XDestroyIC(gIC);
   if (gIM) XCloseIM(gIM);
   if (gDpy) XCloseDisplay(gDpy);

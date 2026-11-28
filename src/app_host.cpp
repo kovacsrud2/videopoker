@@ -22,6 +22,9 @@ bool AppHost::init() {
   canvas_.resize(1280, 820);
   app_.init(&assets_, savePath_);
   app_.resize(1280, 820);
+
+  // Ha van félbeszakított játék, ott folytatjuk, ahol a játékos abbahagyta.
+  resumed_ = app_.loadSession();
   return true;
 }
 

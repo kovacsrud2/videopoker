@@ -4,6 +4,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <sstream>
+
+#include "platform.h"
 
 namespace vp {
 
@@ -310,6 +313,7 @@ void App::goBetting(const std::string& msg) {
     bet_ = (balance_ / 100) * 100;
     if (bet_ < kMinBet) bet_ = balance_;
   }
+  saveSession();   // a tét és az új kör is folytatható állapot
 }
 
 void App::checkBankrupt() {
@@ -317,6 +321,7 @@ void App::checkBankrupt() {
     balance_ = 0;
     phase_ = Phase::Bankrupt;
     saveBalance();
+    clearSession();
   }
 }
 
@@ -337,6 +342,7 @@ void App::changeBet(long long delta) {
   if (next < step) next = std::min(balance_, step);
   bet_ = next;
   banner_ = "Tét: " + formatFt(bet_);
+  saveSession();
 }
 
 void App::setPresetBet(long long value) {
@@ -351,6 +357,7 @@ void App::setPresetBet(long long value) {
   if (value < kMinBet) value = balance_;
   bet_ = value;
   banner_ = "Tét: " + formatFt(bet_);
+  saveSession();
 }
 
 void App::confirmBetTyping() {
@@ -366,10 +373,12 @@ void App::confirmBetTyping() {
   if (v > balance_) {
     bet_ = balance_;
     banner_ = "A tét nem lehet nagyobb az egyenlegnél! Tét: " + formatFt(bet_);
+    saveSession();
     return;
   }
   bet_ = v;
   banner_ = "Tét: " + formatFt(bet_);
+  saveSession();
 }
 
 void App::startRound() {
@@ -395,6 +404,7 @@ void App::startRound() {
   for (int i = 0; i < 5; ++i) hand_[static_cast<size_t>(i)] = deck_.draw();
   phase_ = Phase::Holding;
   banner_ = "Tartsd meg a lapokat, majd nyomd meg az OSZT gombot!";
+  saveSession();
 }
 
 void App::redeal() {
@@ -417,12 +427,14 @@ void App::evaluateShowdown() {
     banner_ = result_.nameHu + " - nyeremény: " + formatFt(winAmount_) +
               "  (duplázhatsz vagy felírhatod)";
   }
+  saveSession();
 }
 
 void App::toggleHold(int index) {
   if (phase_ != Phase::Holding) return;
   if (index < 0 || index > 4) return;
   hold_[static_cast<size_t>(index)] = !hold_[static_cast<size_t>(index)];
+  saveSession();   // a tartás is része a folytatható állapotnak
 }
 
 void App::nextRoundAfterLoss() {
@@ -469,6 +481,7 @@ void App::didDouble(bool won) {
     phase_ = Phase::DoubleLost;
     banner_ = "Nem talált. A duplázás véget ért, a nyeremény elveszett.";
   }
+  saveSession();
 }
 
 void App::primaryAction() {
@@ -500,6 +513,226 @@ void App::primaryAction() {
     case Phase::Bankrupt:
       break;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Félbeszakított játék mentése / folytatása
+// ---------------------------------------------------------------------------
+
+namespace {
+
+std::string sessionEscape(const std::string& in) {
+  std::string out;
+  for (char c : in) {
+    if (c == '\\' || c == '\t' || c == '\n' || c == '\r') out.push_back(' ');
+    else out.push_back(c);
+  }
+  return out;
+}
+
+std::string sessionUnescape(const std::string& in) { return in; }
+
+std::vector<std::string> splitTabs(const std::string& line) {
+  std::vector<std::string> parts;
+  std::string cur;
+  for (char c : line) {
+    if (c == '\t') {
+      parts.push_back(cur);
+      cur.clear();
+    } else {
+      cur.push_back(c);
+    }
+  }
+  parts.push_back(cur);
+  return parts;
+}
+
+long long toLL(const std::string& s, long long def = 0) {
+  if (s.empty()) return def;
+  bool neg = s[0] == '-';
+  long long v = 0;
+  for (size_t i = neg ? 1 : 0; i < s.size(); ++i) {
+    if (s[i] < '0' || s[i] > '9') return def;
+    v = v * 10 + (s[i] - '0');
+    if (v > 1000000000000LL) return def;
+  }
+  return neg ? -v : v;
+}
+
+}  // namespace
+
+std::string App::sessionPath() const {
+  if (savePath_ == "videopoker_scores.txt") return "videopoker_session.txt";
+  size_t dot = savePath_.find_last_of('.');
+  if (dot == std::string::npos) return savePath_ + ".session";
+  return savePath_.substr(0, dot) + ".session";
+}
+
+void App::saveSession() {
+  // Csak játék közben van értelme menteni. Névbekérésnél / csődnél nincs mit.
+  if (playerName_.empty()) {
+    clearSession();
+    return;
+  }
+  if (phase_ == Phase::NameEntry || phase_ == Phase::Bankrupt) {
+    clearSession();
+    return;
+  }
+
+  std::vector<int> deckState, doubleState;
+  deck_.exportState(deckState);
+  doubleDeck_.exportState(doubleState);
+
+  std::string content = "videopoker-session 1\n";
+  content += "name\t" + sessionEscape(playerName_) + "\n";
+  content += "phase\t" + std::to_string(static_cast<int>(phase_)) + "\n";
+  content += "balance\t" + std::to_string(balance_) + "\n";
+  content += "bet\t" + std::to_string(bet_) + "\n";
+  content += "win\t" + std::to_string(winAmount_) + "\n";
+  content += "doubled\t" + std::to_string(doubled_ ? 1 : 0) + "\n";
+  content += "revealed\t" + std::to_string(doubleRevealed_ ? 1 : 0) + "\n";
+  content += "doublecard\t" + std::to_string(doubleCard_.rank) + "\t" +
+             std::to_string(doubleCard_.suit) + "\n";
+  content += "banner\t" + sessionEscape(banner_) + "\n";
+
+  std::string handLine = "hand";
+  std::string holdLine = "hold";
+  for (int i = 0; i < 5; ++i) {
+    handLine += "\t" + std::to_string(hand_[static_cast<size_t>(i)].rank) +
+                "\t" + std::to_string(hand_[static_cast<size_t>(i)].suit);
+    holdLine += "\t" + std::to_string(hold_[static_cast<size_t>(i)] ? 1 : 0);
+  }
+  content += handLine + "\n";
+  content += holdLine + "\n";
+
+  std::string deckLine = "deck";
+  for (int v : deckState) deckLine += "\t" + std::to_string(v);
+  content += deckLine + "\n";
+
+  std::string dblLine = "deck2";
+  for (int v : doubleState) dblLine += "\t" + std::to_string(v);
+  content += dblLine + "\n";
+
+  FILE* f = openUtf8(sessionPath(), "wb");
+  if (!f) return;
+  std::fwrite(content.data(), 1, content.size(), f);
+  std::fclose(f);
+}
+
+void App::clearSession() {
+  std::remove(sessionPath().c_str());
+}
+
+bool App::loadSession() {
+  FILE* f = openUtf8(sessionPath(), "rb");
+  if (!f) return false;
+  std::string content;
+  char buf[4096];
+  size_t n;
+  while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) content.append(buf, n);
+  std::fclose(f);
+  if (content.rfind("videopoker-session 1", 0) != 0) return false;
+
+  App candidate;
+  candidate.assets_ = assets_;
+  candidate.savePath_ = savePath_;
+  candidate.store_ = store_;
+  candidate.rng_ = rng_;
+
+  bool haveDeck = false, haveDeck2 = false, haveHand = false;
+  std::istringstream in(content);
+  std::string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    std::vector<std::string> p = splitTabs(line);
+    if (p.empty()) continue;
+    const std::string& key = p[0];
+    if (key == "name" && p.size() >= 2) {
+      candidate.playerName_ = sessionUnescape(p[1]);
+    } else if (key == "phase" && p.size() >= 2) {
+      int ph = static_cast<int>(toLL(p[1], -1));
+      if (ph < 0 || ph > static_cast<int>(Phase::Bankrupt)) return false;
+      candidate.phase_ = static_cast<Phase>(ph);
+    } else if (key == "balance" && p.size() >= 2) {
+      candidate.balance_ = toLL(p[1], -1);
+      if (candidate.balance_ < 0) return false;
+    } else if (key == "bet" && p.size() >= 2) {
+      candidate.bet_ = toLL(p[1], -1);
+      if (candidate.bet_ < 0) return false;
+    } else if (key == "win" && p.size() >= 2) {
+      candidate.winAmount_ = toLL(p[1], -1);
+      if (candidate.winAmount_ < 0) return false;
+    } else if (key == "doubled" && p.size() >= 2) {
+      candidate.doubled_ = toLL(p[1], 0) != 0;
+    } else if (key == "revealed" && p.size() >= 2) {
+      candidate.doubleRevealed_ = toLL(p[1], 0) != 0;
+    } else if (key == "doublecard" && p.size() >= 3) {
+      candidate.doubleCard_.rank = static_cast<int>(toLL(p[1], 2));
+      candidate.doubleCard_.suit = static_cast<int>(toLL(p[2], 0));
+      if (candidate.doubleCard_.rank < 2 || candidate.doubleCard_.rank > 14 ||
+          candidate.doubleCard_.suit < 0 || candidate.doubleCard_.suit > 3)
+        return false;
+    } else if (key == "banner" && p.size() >= 2) {
+      candidate.banner_ = sessionUnescape(p[1]);
+    } else if (key == "hand" && p.size() >= 11) {
+      for (int i = 0; i < 5; ++i) {
+        int rank = static_cast<int>(toLL(p[1 + i * 2], 0));
+        int suit = static_cast<int>(toLL(p[2 + i * 2], -1));
+        if (rank < 2 || rank > 14 || suit < 0 || suit > 3) return false;
+        candidate.hand_[static_cast<size_t>(i)] = Card{rank, suit};
+      }
+      haveHand = true;
+    } else if (key == "hold" && p.size() >= 6) {
+      for (int i = 0; i < 5; ++i)
+        candidate.hold_[static_cast<size_t>(i)] = toLL(p[1 + i], 0) != 0;
+    } else if (key == "deck" && p.size() >= 3) {
+      std::vector<int> state;
+      for (size_t i = 1; i < p.size(); ++i) state.push_back(static_cast<int>(toLL(p[i], -1)));
+      if (!candidate.deck_.importState(state)) return false;
+      haveDeck = true;
+    } else if (key == "deck2" && p.size() >= 3) {
+      std::vector<int> state;
+      for (size_t i = 1; i < p.size(); ++i) state.push_back(static_cast<int>(toLL(p[i], -1)));
+      if (!candidate.doubleDeck_.importState(state)) return false;
+      haveDeck2 = true;
+    }
+  }
+
+  if (candidate.playerName_.empty() || !haveHand || !haveDeck) return false;
+  if (candidate.phase_ == Phase::NameEntry || candidate.phase_ == Phase::Bankrupt)
+    return false;
+  if (!haveDeck2) candidate.doubleDeck_.reset();
+  if (candidate.store_.balance(candidate.playerName_) < 0) {
+    // a név már nincs a mentésben: ne töltsük vissza
+    return false;
+  }
+
+  // új állapot átvétele (a grafikus puffer/elrendezés marad)
+  phase_ = candidate.phase_;
+  playerName_ = candidate.playerName_;
+  balance_ = candidate.balance_;
+  bet_ = candidate.bet_;
+  winAmount_ = candidate.winAmount_;
+  doubled_ = candidate.doubled_;
+  doubleRevealed_ = candidate.doubleRevealed_;
+  doubleCard_ = candidate.doubleCard_;
+  hand_ = candidate.hand_;
+  hold_ = candidate.hold_;
+  deck_ = candidate.deck_;
+  doubleDeck_ = candidate.doubleDeck_;
+  banner_ = candidate.banner_;
+  result_ = evaluateHand(hand_);
+  if (banner_.empty()) {
+    banner_ = "Folytatás: " + playerName_ + " - ott tartasz, ahol abbahagytad.";
+  }
+  if (bet_ > balance_ && balance_ > 0) bet_ = balance_;
+  betDeducted_ = false;
+  inputText_.clear();
+  errorText_.clear();
+  editingBet_ = false;
+  betEdit_.clear();
+  doubleScaledValid_ = false;
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -618,6 +851,7 @@ void App::onMouseUp(int x, int y) {
         winAmount_ = 0;
       }
       saveBalance();
+      clearSession();
       phase_ = Phase::NameEntry;
       playerName_.clear();
       inputText_.clear();

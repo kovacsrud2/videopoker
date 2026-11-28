@@ -68,10 +68,14 @@ class AppHost {
   void onKey(const KeyEvent& ev);
   void tick(double dt) { app_.tick(dt); }
 
+  // Félbeszakított játék: visszaállítás indításkor, illetve mentés kilépéskor.
+  bool resumeSession() { return app_.loadSession(); }
+  void saveSession() { app_.saveSession(); }
   bool quitRequested() const { return app_.quitRequested(); }
   const std::string& lastError() const { return error_; }
   const std::string& cardsDir() const { return cardsDir_; }
   const std::string& savePath() const { return savePath_; }
+  bool resumed() const { return resumed_; }
   App& app() { return app_; }
   Assets& assets() { return assets_; }
 
@@ -82,6 +86,7 @@ class AppHost {
   std::string cardsDir_;
   std::string savePath_;
   std::string error_;
+  bool resumed_ = false;
 };
 
 }  // namespace vp

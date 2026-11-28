@@ -128,7 +128,14 @@ cd build && ./videopoker
    (Windows: `%APPDATA%\VideoPoker\scores.txt`, Linux:
    `~/.local/share/videopoker/scores.txt`). Ha ez nem írható, a munkakönyvtárban
    lévő `videopoker_scores.txt` fájlt használja.
-9. **Csőd.** Ha a játékos minden pénzét elveszti, a játék véget ér, és **ezzel a
+9. **Folytatás kilépés után.** A program kilépéskor (és minden állapotváltozásnál)
+   elmenti a félbeszakított játékot a mentési mappa `scores.session` fájljába:
+   nevet, fázist, egyenleget, tétet, lapokat, a TARTVA jelöléseket, a nyereményt,
+   a duplázó kártyát és a paklik állapotát. A következő indításkor **ott folytatod,
+   ahol abbahagytad** (az ablak címe ekkor „(folytatás)”-ra vált), és a csere sem
+   hozhat ismétlődő lapot. Ha a játékos az „ÚJ JÁTÉKOS” gombot választja, vagy
+   csődbe kerül, a félbeszakított játék törlődik.
+10. **Csőd.** Ha a játékos minden pénzét elveszti, a játék véget ér, és **ezzel a
    névvel többé nem lehet játszani** (a program ezt a nevet 0 egyenleggel tartja
    nyilván, és elutasítja a belépést). **Új névvel** viszont újra lehet kezdeni,
    5 000 Ft-tal.
@@ -160,7 +167,7 @@ Az **A-2-3-4-5** sor („wheel”) szintén érvényes sornak számít, de nem R
 | Duplázás | `PIROS` / `FEKETE` gomb (sikeres tipp után újra, láncolható) |
 | Nyeremény felírása | `FELÍR` gomb |
 | Új játékos | `ÚJ JÁTÉKOS` gomb (a jobb oldali sáv alján) |
-| Kilépés | ablak bezárása (a névbekérőnél `Q` is) |
+| Kilépés (a játék mentődik, legközelebb folytatható) | ablak bezárása |
 
 ## Képernyőképek
 

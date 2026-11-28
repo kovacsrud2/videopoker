@@ -212,6 +212,7 @@ HCURSOR LoadCursorW(HINSTANCE inst, LPCWSTR name);
 HICON LoadIconW(HINSTANCE inst, LPCWSTR name);
 LRESULT DefWindowProcW(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam);
 int MessageBoxW(HWND hwnd, LPCWSTR text, LPCWSTR caption, UINT type);
+BOOL SetWindowTextW(HWND hwnd, LPCWSTR text);
 DWORD GetModuleFileNameW(HINSTANCE inst, wchar_t* buf, DWORD size);
 DWORD GetFileAttributesW(LPCWSTR path);
 BOOL CreateDirectoryW(LPCWSTR path, void* security);

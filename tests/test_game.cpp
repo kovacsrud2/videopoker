@@ -506,6 +506,152 @@ static void testNextRoundButtons(Assets& assets) {
 }
 
 // ---------------------------------------------------------------------------
+// Félbeszakított játék folytatása (kilépés -> újraindítás)
+// ---------------------------------------------------------------------------
+static void testSessionResume(Assets& assets) {
+  std::printf("[3c] Játék folytatása kilépés után\n");
+  const std::string savePath = "build/test_session_scores.txt";
+  const std::string sessPath = "build/test_session_scores.session";
+  std::remove(savePath.c_str());
+  std::remove(sessPath.c_str());
+
+  std::string name;
+  std::array<Card, 5> hand{};
+  std::array<bool, 5> holds{};
+  long long balance = 0, bet = 0;
+
+  // --- 1. munkamenet: játék közben (tartás) kilépünk
+  {
+    App app;
+    app.init(&assets, savePath);
+    app.resize(1280, 820);
+    app.onKey('F', "F", false);
+    app.onKey('o', "o", false);
+    app.onKey('l', "o", false);
+    app.onKey('y', "y", false);
+    app.onKey('t', "t", false);
+    app.onKey(0xff0d, "", false);
+    app.demoSetBet(700);
+    CHECK(app.debugPhase() == Phase::Betting);
+    app.debugClick(app.debugRects().deal);          // osztás
+    CHECK(app.debugPhase() == Phase::Holding);
+    app.debugClick(app.debugRects().hold[0]);       // tartás: 1. lap
+    app.debugClick(app.debugRects().hold[3]);       // tartás: 4. lap
+    CHECK(app.debugHolds()[0] && app.debugHolds()[3]);
+
+    name = app.debugName();
+    hand = app.debugHand();
+    holds = app.debugHolds();
+    balance = app.debugBalance();
+    bet = app.debugBet();
+    CHECK(app.debugBalance() == 5000 - 700);
+    app.saveSession();                              // ezt hívja kilépéskor a főprogram
+    CHECK(app.sessionPath() == sessPath);
+  }
+
+  // --- 2. munkamenet: indítás -> ugyanott folytatjuk
+  {
+    App app;
+    app.init(&assets, savePath);
+    app.resize(1280, 820);
+    CHECK(app.loadSession());
+    CHECK(app.debugName() == name);
+    CHECK(app.debugPhase() == Phase::Holding);
+    CHECK(app.debugBalance() == balance);
+    CHECK(app.debugBet() == bet);
+    CHECK(app.debugHand()[0].rank == hand[0].rank &&
+          app.debugHand()[0].suit == hand[0].suit);
+    CHECK(app.debugHand()[4].rank == hand[4].rank &&
+          app.debugHand()[4].suit == hand[4].suit);
+    CHECK(app.debugHolds()[0] && app.debugHolds()[3]);
+
+    // a csere után nem jöhet ismétlődő lap (a pakli állapota is mentődött)
+    {
+      // diagnosztika: a betöltött pakli állapota konzisztens-e
+      int dup = 0;
+      for (int i = 0; i < 5; ++i)
+        for (int j = i + 1; j < 5; ++j) {
+          const Card& a = app.debugHand()[static_cast<size_t>(i)];
+          const Card& b = app.debugHand()[static_cast<size_t>(j)];
+          if (a.rank == b.rank && a.suit == b.suit) ++dup;
+        }
+      CHECK(dup == 0);
+    }
+    app.debugClick(app.debugRects().deal);          // csere
+    CHECK(app.debugPhase() == Phase::Showdown);
+    for (int i = 0; i < 5; ++i)
+      for (int j = i + 1; j < 5; ++j) {
+        const Card& a = app.debugHand()[static_cast<size_t>(i)];
+        const Card& b = app.debugHand()[static_cast<size_t>(j)];
+        CHECK(!(a.rank == b.rank && a.suit == b.suit));
+      }
+    // a kitartott lapok nem változtak
+    CHECK(app.debugHand()[0].rank == hand[0].rank &&
+          app.debugHand()[0].suit == hand[0].suit);
+    CHECK(app.debugHand()[3].rank == hand[3].rank &&
+          app.debugHand()[3].suit == hand[3].suit);
+
+    // --- 3. munkamenet: duplázás közben (nyereménnyel) lépünk ki
+    if (app.debugWin() == 0) {
+      // ha nincs nyeremény, kézzel állítunk be nyerő állapotot
+      app.demoSetBalance(3000);
+      app.demoSetHand({C(12, 0), C(12, 2), C(12, 1), C(12, 3), C(4, 2)}, 200);
+    }
+    CHECK(app.debugWin() > 0);
+    app.saveSession();
+  }
+
+  {
+    App app;
+    app.init(&assets, savePath);
+    app.resize(1280, 820);
+    CHECK(app.loadSession());
+    CHECK(app.debugPhase() == Phase::Showdown);
+    CHECK(app.debugWin() > 0);
+    long long win = app.debugWin();
+    long long bal = app.debugBalance();
+    // a nyeremény felírása után az egyenleg helyes
+    app.debugClick(app.debugRects().collect);
+    CHECK(app.debugPhase() == Phase::Betting);
+    CHECK(app.debugBalance() == bal + win);
+  }
+
+  // --- 4. a mentés nem tölthető vissza csőd után / új játékosnál
+  {
+    App app;
+    app.init(&assets, savePath);
+    app.resize(1280, 820);
+    CHECK(app.loadSession());
+    app.debugClick(app.debugRects().newName);   // új játékos: a session törlődik
+    CHECK(app.debugPhase() == Phase::NameEntry);
+    App app2;
+    app2.init(&assets, savePath);
+    app2.resize(1280, 820);
+    CHECK(!app2.loadSession());
+    CHECK(app2.debugPhase() == Phase::NameEntry);
+  }
+
+  // --- 5. sérült / hiányos mentés: nem töltődik be, nem omlik össze
+  {
+    FILE* f = std::fopen(sessPath.c_str(), "wb");
+    CHECK(f != nullptr);
+    const char* junk = "videopoker-session 1\nname\tX\nphase\t99\n";
+    if (f) {
+      std::fwrite(junk, 1, std::strlen(junk), f);
+      std::fclose(f);
+    }
+    App app;
+    app.init(&assets, savePath);
+    app.resize(1280, 820);
+    CHECK(!app.loadSession());
+    CHECK(app.debugPhase() == Phase::NameEntry);
+    std::remove(sessPath.c_str());
+  }
+
+  std::remove(savePath.c_str());
+}
+
+// ---------------------------------------------------------------------------
 // Csőd és a név letiltása
 // ---------------------------------------------------------------------------
 static void testBankruptcy(Assets& assets) {
@@ -732,6 +878,7 @@ int main() {
   testHelpers();
   testGameFlow(assets);
   testNextRoundButtons(assets);
+  testSessionResume(assets);
   testBankruptcy(assets);
   testRenderSizes(assets);
   testAllCards();

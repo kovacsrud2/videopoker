@@ -74,6 +74,11 @@ class Deck {
   int remaining() const { return static_cast<int>(cards_.size() - pos_); }
   static std::vector<Card> fullDeck();
 
+  // Állapot mentése/visszatöltése (hogy egy félbeszakított játékot folytatni
+  // lehessen ismétlődő lapok nélkül).
+  void exportState(std::vector<int>& out) const;   // 2*rank+suit párok, utána a pozíció
+  bool importState(const std::vector<int>& in);
+
  private:
   std::vector<Card> cards_;
   size_t pos_ = 0;

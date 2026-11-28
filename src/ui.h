@@ -59,6 +59,16 @@ class App {
   App();
 
   void init(Assets* assets, const std::string& savePath);
+
+  // --- félbeszakított játék folytatása ---
+  // Az aktuális játékállapot mentése a mentési mappába (<savePath>.session).
+  void saveSession();
+  // Betöltés indításkor: ha van érvényes félbeszakított játék, visszaállítja
+  // (a játékos ugyanott folytatja, ahol abbahagyta). true, ha volt mit betölteni.
+  bool loadSession();
+  // A félbeszakított játék törlése (pl. csőd vagy új játékos esetén).
+  void clearSession();
+  std::string sessionPath() const;
   void resize(int w, int h);
   void render(Canvas& c);
 
