@@ -198,11 +198,13 @@ cd build && ./videopoker
 8. **Mentés.** Minden játék után a program menti az egyenleget név szerint
    (Windows: `%APPDATA%\VideoPoker\scores.txt`, Linux:
    `~/.local/share/videopoker/scores.txt`). Ha ez nem írható, a munkakönyvtárban
-   lévő `videopoker_scores.txt` fájlt használja.
+   lévő `videopoker_scores.txt` fájlt használja. A fájl **titkosított és
+   pecsételt** – lásd a „A mentésfájlok védelme” című részt.
 9. **Folytatás kilépés után.** A program kilépéskor (és minden állapotváltozásnál)
    elmenti a félbeszakított játékot a mentési mappa `scores.session` fájljába:
    nevet, fázist, egyenleget, tétet, lapokat, a TARTVA jelöléseket, a nyereményt,
-   a duplázó kártyát és a paklik állapotát. A következő indításkor **ott folytatod,
+   a duplázó kártyát és a paklik állapotát (szintén titkosított, pecsételt
+   formában). A következő indításkor **ott folytatod,
    ahol abbahagytad** (az ablak címe ekkor „(folytatás)”-ra vált), és a csere sem
    hozhat ismétlődő lapot. Ha a játékos az „ÚJ JÁTÉKOS” gombot választja, vagy
    csődbe kerül, a félbeszakított játék törlődik.
@@ -210,6 +212,48 @@ cd build && ./videopoker
    névvel többé nem lehet játszani** (a program ezt a nevet 0 egyenleggel tartja
    nyilván, és elutasítja a belépést). **Új névvel** viszont újra lehet kezdeni,
    5 000 Ft-tal.
+
+## A mentésfájlok védelme
+
+A két mentésfájl **nem olvasható szöveg**, hanem bináris, titkosított és
+pecsételt formátum (a `src/secure_store.cpp` állítja elő):
+
+| Fájl | Tartalom |
+|---|---|
+| `scores.txt` (illetve tartalék helyen `videopoker_scores.txt`) | a játékosok neve és egyenlege |
+| `scores.session` (illetve `videopoker_session.txt`) | a félbeszakított játék állapota |
+
+* Az elején a `VPK1` azonosító, utána 16 bájt véletlen IV, majd a
+  rejtjelezett (XOR-stream) tartalom, a végén 16 bájt pecsét (HMAC-szerű
+  SHA-256). A kulcs a programba van beépítve.
+* **Ha beleolvasol, értelmezhetetlen karaktereket látsz** – a programon kívül a
+  tartalom nem módosítható és nem hamisítható. Nincs benne „név<TAB>összeg”
+  sor, amit kézzel át lehetne írni.
+* Ha a fájlt mégis átírja valami (hexa-szerkesztő, másik program, sérülés), a
+  pecsét nem egyezik, és a program **nem használja fel az adatokat**: a
+  névbekérő alján narancssárga figyelmeztetés jelenik meg („A mentésfájlt
+  módosították - az adatok nem használhatók.”), a félbeszakított játék pedig
+  nem folytatódik. Az egyenlegek nulláról indulnak.
+* **Régi, szöveges mentés (a korábbi verziókból):** ha még megvan a régi,
+  olvasható `videopoker_scores.txt` / `scores.txt`, azt a program **egyszer**
+  átveszi – de csak akkor, ha a fájl tisztán `név<TAB>összeg` sorokból áll, és a
+  fájl módosítási ideje **nem későbbi**, mint a program indítása. Az átvétel
+  után azonnal titkosított formában íródik vissza.
+  Ha a fájlt csak később (a program futása közben vagy utána) hoztad létre, a
+  program már hamisításnak tekinti.
+* **Mit tegyél, ha figyelmeztetést látsz?** Ha nem te módosítottad a fájlt,
+  töröld a mentési mappából a `scores.txt` és `scores.session` fájlt: a játék
+  tiszta lappal, de működő mentéssel indul tovább. (A törölt fájlok miatt
+  elvesznek a korábbi egyenlegek – ez a védelem ára.)
+* A mentésfájl **szándékos szerkesztését ne próbáld**: nem fog sikerülni, és a
+  program a korábbi egyenlegeket sem fogja betölteni.
+
+> **Bitdefender / vírusirtó:** a titkosított, pecsételt mentésfájl miatt egyes
+> heurisztikus vírusirtók (például a Bitdefender) a *mentésfájlra* vagy a
+> programra riaszthatnak, mert a titkosított adat hasonlít a zsarolóvírusok
+> viselkedésére. Ez **hamis pozitív**: a program csak a saját mappájában
+> (`%APPDATA%\VideoPoker`) ír, hálózatot nem használ. Tedd kivételbe a
+> `%APPDATA%\VideoPoker` mappát (és a `bin\` mappát).
 
 ## Kifizetési tábla (a tét többszörösei)
 
@@ -258,9 +302,9 @@ Az **A-2-3-4-5** sor („wheel”) szintén érvényes sornak számít, de nem R
 |---|
 | ![](docs/screenshots/05-sikertelen-duplazas.jpg) |
 
-| Vége a játéknak |
-|---|
-| ![](docs/screenshots/06-vege-a-jateknak.jpg) |
+| Vége a játéknak | Módosított mentésfájl – figyelmeztetés |
+|---|---|
+| ![](docs/screenshots/06-vege-a-jateknak.jpg) | ![](docs/screenshots/09-modositott-mentes.jpg) |
 
 ## Felépítés
 

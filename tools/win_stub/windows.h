@@ -180,6 +180,22 @@ using WNDPROC = LRESULT (*)(HWND, UINT, WPARAM, LPARAM);
 #define FILE_ATTRIBUTE_DIRECTORY 0x10
 #define INVALID_FILE_ATTRIBUTES ((DWORD)-1)
 #define CP_UTF8 65001
+#define GetFileExInfoStandard 0
+
+// A fájl módosítási idejének lekérdezése (GetFileAttributesExW).
+typedef struct _FILETIME_STUB {
+  DWORD dwLowDateTime;
+  DWORD dwHighDateTime;
+} FILETIME;
+
+typedef struct _WIN32_FILE_ATTRIBUTE_DATA {
+  DWORD dwFileAttributes;
+  FILETIME ftCreationTime;
+  FILETIME ftLastAccessTime;
+  FILETIME ftLastWriteTime;
+  DWORD nFileSizeHigh;
+  DWORD nFileSizeLow;
+} WIN32_FILE_ATTRIBUTE_DATA;
 
 // --- függvények (stub: csak deklaráció) -------------------------------------
 #ifndef _wfopen
@@ -219,6 +235,7 @@ int MessageBoxW(HWND hwnd, LPCWSTR text, LPCWSTR caption, UINT type);
 BOOL SetWindowTextW(HWND hwnd, LPCWSTR text);
 DWORD GetModuleFileNameW(HINSTANCE inst, wchar_t* buf, DWORD size);
 DWORD GetFileAttributesW(LPCWSTR path);
+BOOL GetFileAttributesExW(LPCWSTR path, int info, WIN32_FILE_ATTRIBUTE_DATA* data);
 BOOL CreateDirectoryW(LPCWSTR path, void* security);
 DWORD GetEnvironmentVariableW(LPCWSTR name, wchar_t* buf, DWORD size);
 int MultiByteToWideChar(UINT cp, DWORD flags, const char* src, int srcLen,

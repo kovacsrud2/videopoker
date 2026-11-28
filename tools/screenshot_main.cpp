@@ -126,6 +126,33 @@ int main(int argc, char** argv) {
   const std::string savePath = outDir + "/scores_test.txt";
   std::remove(savePath.c_str());
 
+  // 0) módosított mentésfájl: figyelmeztetés a névbekérőn
+  {
+    // Valódi, pecsételt mentést írunk, majd egy bájtot kézzel átírunk benne.
+    const std::string tampered = outDir + "/scores_tampered.txt";
+    vp::PlayerStore seed;
+    seed.setBalance("Valaki", 12345);
+    seed.save(tampered);
+    std::string raw;
+    if (FILE* r = std::fopen(tampered.c_str(), "rb")) {
+      char buf[4096]; size_t n;
+      while ((n = std::fread(buf, 1, sizeof(buf), r)) > 0) raw.append(buf, n);
+      std::fclose(r);
+    }
+    if (!raw.empty()) raw[6] = static_cast<char>(raw[6] ^ 0x5A);
+    if (FILE* w = std::fopen(tampered.c_str(), "wb")) {
+      std::fwrite(raw.data(), 1, raw.size(), w);
+      std::fclose(w);
+    }
+    vp::App app;
+    app.init(&assets, tampered);
+    app.resize(1280, 820);
+    app.tick(0.3);
+    app.render(canvas);
+    writePng(outDir + "/08_modositott-mentes.png", canvas);
+    std::remove(tampered.c_str());
+  }
+
   // 1) névbekérő, gépelés közben
   {
     vp::App app;

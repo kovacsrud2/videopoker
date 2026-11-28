@@ -7,8 +7,92 @@
 #include <sstream>
 
 #include "platform.h"
+#include "secure_store.h"
 
 namespace vp {
+
+namespace {
+
+// "12345" -> long long (túlcsordulás nélkül, hibás bemenetre false)
+bool parseLL(const std::string& s, long long& out) {
+  if (s.empty()) return false;
+  size_t i = 0;
+  bool neg = false;
+  if (s[0] == '-') { neg = true; i = 1; }
+  if (i >= s.size()) return false;
+  long long v = 0;
+  for (; i < s.size(); ++i) {
+    if (s[i] < '0' || s[i] > '9') return false;
+    if (v > 100000000000LL) return false;
+    v = v * 10 + (s[i] - '0');
+  }
+  out = neg ? -v : v;
+  return true;
+}
+
+// Régi, szöveges mentés: "név<TAB>összeg" sorok (nincs bináris fejléc).
+bool looksLikeLegacyStore(const std::string& content, const std::string& path,
+                          long long acceptedBefore) {
+  if (content.empty() || content.size() > (1u << 20)) return false;
+
+  // 1) Csak szöveges fájl jöhet szóba: nyomtatható karakterek, tab, sortörés,
+  //    illetve UTF-8 többbájtos karakterek (magyar nevek). Bármilyen más bájt
+  //    (a titkosított fájl vagy egy sérült fájl szemete) kizárja.
+  for (unsigned char c : content) {
+    if (c == '\t' || c == '\n' || c == '\r') continue;
+    if (c < 0x20) return false;
+    if (c == 0x7f) return false;
+  }
+
+  // 2) Minden sor szigorúan "név<TAB>összeg" alakú legyen.
+  size_t pos = 0;
+  int lines = 0;
+  while (pos < content.size()) {
+    size_t nl = content.find('\n', pos);
+    std::string line = content.substr(
+        pos, nl == std::string::npos ? std::string::npos : nl - pos);
+    pos = (nl == std::string::npos) ? content.size() : nl + 1;
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line.empty()) continue;
+    const size_t tab = line.find('\t');
+    if (tab == std::string::npos || tab == 0 || tab + 1 >= line.size())
+      return false;
+    const std::string name = line.substr(0, tab);
+    std::string amount = line.substr(tab + 1);
+    if (amount.find('\t') != std::string::npos) return false;
+    long long value = 0;
+    if (!parseLL(amount, value) || value < 0) return false;
+    if (name.empty()) return false;
+    ++lines;
+  }
+  if (lines == 0) return false;
+
+  // 3) Csak a 2.0-s verzió telepítése UTÁN létrejött szöveges mentést vesszük
+  //    át: egy korábbi, szövegesen hamisított fájlt nem lehet „régi
+  //    mentésként" becsempészni. (A frissítő felhasználó fájlját a régi
+  //    program írta, tehát az új exe-nél nem régebbi ésszerű mértékben.)
+  // 4) A fájl nem lehet későbbi a referencia-időnél (a program indítása, vagy
+  //    a saját exe ideje): a játék ugyanis futás közben írja a mentést, tehát
+  //    egy *ezután* létrehozott szöveges fájl csak kézi hamisítás lehet.
+  const long long reference = acceptedBefore != 0 ? acceptedBefore
+                                                  : fileModifiedTime(exePath());
+  const long long fileTime = fileModifiedTime(path);
+  if (reference == 0 || fileTime == 0) return false;
+  return fileTime <= reference;
+}
+
+std::string toHex(const unsigned char* data, size_t bytes) {
+  static const char* hex = "0123456789abcdef";
+  std::string out;
+  out.reserve(bytes * 2);
+  for (size_t i = 0; i < bytes; ++i) {
+    out += hex[data[i] >> 4];
+    out += hex[data[i] & 15];
+  }
+  return out;
+}
+
+}  // namespace
 
 namespace {
 
@@ -181,8 +265,11 @@ Card Deck::draw() {
   return cards_[pos_++];
 }
 
-bool PlayerStore::load(const std::string& path) {
+bool PlayerStore::load(const std::string& path, long long acceptedLegacyBefore) {
   balances_.clear();
+  status_ = LoadStatus::Missing;
+  legacyFormat_ = false;
+  legacyCutoff_ = acceptedLegacyBefore;
   FILE* fp = openUtf8(path, "rb");
   if (!fp) return false;
   std::string content;
@@ -190,29 +277,84 @@ bool PlayerStore::load(const std::string& path) {
   size_t n;
   while ((n = std::fread(buf, 1, sizeof(buf), fp)) > 0) content.append(buf, n);
   std::fclose(fp);
+  if (content.empty()) {
+    status_ = LoadStatus::Ok;   // üres (még senki nem játszott) - nem hiba
+    return true;
+  }
 
-  std::istringstream in(content);
+  // A fájl titkosított és pecséttel védett. Ha nem nyitható meg, akkor vagy
+  // kézzel módosították, vagy sérült: ilyenkor NEM használjuk fel (különben
+  // bárki „5 000 000 Ft"-ot írhatna bele egy hexa-szerkesztővel).
+  std::string plain;
+  if (!secureOpen(content, plain)) {
+    // Régi (2.0 előtti) szöveges mentés átvétele: ezt még nem lehetett
+    // hamisítani észrevétlenül, mert nem is volt védve - az átvétel egyszeri,
+    // utána a fájl már titkosított formában íródik vissza.
+    if (looksLikeLegacyStore(content, path, legacyCutoff_)) {
+      status_ = LoadStatus::Ok;
+      legacyFormat_ = true;
+      plain = content;          // a régi fájl maga a nyílt tartalom
+    } else {
+      status_ = LoadStatus::Tampered;
+      return false;
+    }
+  } else {
+    status_ = LoadStatus::Ok;
+  }
+
+  // a nyílt tartalom: soronként "név\tösszeg[\tellenőrző]"
+  std::istringstream in(plain);
   std::string line;
   while (std::getline(in, line)) {
     if (!line.empty() && line.back() == '\r') line.pop_back();
     if (line.empty()) continue;
-    std::istringstream ss(line);
-    std::string name;
+    // egyszerű tagolás: név<TAB>összeg[<TAB>ellenőrző] (istringstream nélkül,
+    // mert az a magyar neveknél/ékezeteknél megbízhatatlan lehet)
+    std::vector<std::string> fields;
+    std::string field;
+    for (char c : line) {
+      if (c == '\t') {
+        fields.push_back(field);
+        field.clear();
+      } else {
+        field.push_back(c);
+      }
+    }
+    fields.push_back(field);
+    if (fields.size() < 2) continue;
+    const std::string& name = fields[0];
+    const std::string& sums = fields[1];
+    const std::string check = fields.size() > 2 ? fields[2] : std::string();
     long long bal = 0;
-    if (!std::getline(ss, name, '\t')) continue;
-    if (!(ss >> bal)) continue;
+    if (!parseLL(sums, bal)) continue;
+    // sor-szintű ellenőrző összeg: név + egyenleg (a régi szöveges
+    // mentésben még nincs - ott a fájl-pecsét védi a tartalmat)
+    if (!legacyFormat_) {
+      unsigned char digest[32];
+      const std::string material = name + "|" + std::to_string(bal);
+      sha256(reinterpret_cast<const unsigned char*>(material.data()),
+             material.size(), digest);
+      if (toHex(digest, 8) != check) continue;   // hibás sor: kihagyjuk
+    }
     if (!name.empty()) balances_[name] = bal;
   }
   return true;
 }
 
 bool PlayerStore::save(const std::string& path) const {
+  std::string plain;
+  for (const auto& kv : balances_) {
+    const std::string material = kv.first + "|" + std::to_string(kv.second);
+    unsigned char digest[32];
+    sha256(reinterpret_cast<const unsigned char*>(material.data()),
+           material.size(), digest);
+    plain += kv.first + "\t" + std::to_string(kv.second) + "\t" +
+             toHex(digest, 8) + "\n";
+  }
+  const std::string sealed = secureSeal(plain);
   FILE* fp = openUtf8(path, "wb");
   if (!fp) return false;
-  for (const auto& kv : balances_) {
-    std::string line = kv.first + "\t" + std::to_string(kv.second) + "\n";
-    std::fwrite(line.data(), 1, line.size(), fp);
-  }
+  std::fwrite(sealed.data(), 1, sealed.size(), fp);
   std::fclose(fp);
   return true;
 }

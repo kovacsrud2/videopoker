@@ -10,6 +10,7 @@
 #include "game.h"
 #include "image.h"
 #include "cards_loader.h"
+#include "secure_store.h"
 #include "platform.h"
 #include "ui.h"
 
@@ -1078,6 +1079,236 @@ static void testEmbeddedCards() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Titkosított, integritás-védett mentésfájlok
+// ---------------------------------------------------------------------------
+static void testSecureStore() {
+  std::printf("[10] Titkosított mentés (olvashatatlan, manipuláció-védett)\n");
+
+  // SHA-256 ismert vektorok
+  {
+    struct { const char* in; const char* hex; } vec[] = {
+        {"", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+        {"abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+    };
+    for (const auto& v : vec) {
+      unsigned char d[32];
+      sha256(reinterpret_cast<const unsigned char*>(v.in),
+             std::string(v.in).size(), d);
+      std::string hex;
+      for (int i = 0; i < 32; ++i) {
+        static const char* h = "0123456789abcdef";
+        hex += h[d[i] >> 4];
+        hex += h[d[i] & 15];
+      }
+      CHECK(hex == v.hex);
+    }
+  }
+
+  // pecsételés / visszafejtés
+  const std::string plain = "Anna\t5000\nBela\t1200\n";
+  std::string sealed = secureSeal(plain);
+  CHECK(looksSealed(sealed));
+  std::string opened;
+  CHECK(secureOpen(sealed, opened));
+  CHECK(opened == plain);
+  CHECK(sealed.find("Anna") == std::string::npos);
+  CHECK(sealed.find("5000") == std::string::npos);
+  // két mentés nem azonos (véletlen iv)
+  CHECK(secureSeal(plain) != sealed);
+
+  // minden egyes bájt módosítása -> elutasítás
+  {
+    int caught = 0;
+    for (size_t i = 0; i < sealed.size(); ++i) {
+      std::string t = sealed;
+      t[i] = static_cast<char>(t[i] ^ 0x02);
+      std::string o;
+      if (!secureOpen(t, o)) ++caught;
+    }
+    CHECK(caught == static_cast<int>(sealed.size()));
+  }
+
+  // egyenlegek: írás/olvasás a titkosított fájlon át
+  const std::string path = "build/test_secure_scores.bin";
+  std::remove(path.c_str());
+  {
+    PlayerStore store;
+    store.setBalance("Anna", 4200);
+    store.setBalance("Béla", 17500);
+    CHECK(store.save(path));
+  }
+  {
+    PlayerStore store;
+    CHECK(store.load(path));
+    CHECK(store.status() == PlayerStore::LoadStatus::Ok);
+    CHECK(store.balance("Anna") == 4200);
+    CHECK(store.balance("Béla") == 17500);
+  }
+
+  // a fájl nem olvasható szövegként
+  {
+    FILE* f = std::fopen(path.c_str(), "rb");
+    CHECK(f != nullptr);
+    std::string raw;
+    char buf[512];
+    size_t n;
+    while (f && (n = std::fread(buf, 1, sizeof(buf), f)) > 0) raw.append(buf, n);
+    if (f) std::fclose(f);
+    CHECK(raw.find("Anna") == std::string::npos);
+    CHECK(raw.find("4200") == std::string::npos);
+    CHECK(looksSealed(raw));
+  }
+
+  // kézi módosítás (1 bájt) -> a program nem fogadja el
+  {
+    FILE* f = std::fopen(path.c_str(), "r+b");
+    CHECK(f != nullptr);
+    if (f) {
+      std::fseek(f, 0, SEEK_END);
+      long sz = std::ftell(f);
+      std::fseek(f, sz - 1, SEEK_SET);
+      std::fputc('X', f);
+      std::fclose(f);
+    }
+    PlayerStore store;
+    CHECK(!store.load(path));
+    CHECK(store.status() == PlayerStore::LoadStatus::Tampered);
+    CHECK(store.balance("Anna") == -1);       // nem használja a hamis adatot
+  }
+
+  // sima szöveges (hamis) fájl -> elutasítva
+  {
+    FILE* f = std::fopen(path.c_str(), "wb");
+    CHECK(f != nullptr);
+    const char* fake = "Anna\t99999999\n";
+    if (f) {
+      std::fwrite(fake, 1, std::strlen(fake), f);
+      std::fclose(f);
+    }
+    PlayerStore store;
+    CHECK(!store.load(path));
+    CHECK(store.status() == PlayerStore::LoadStatus::Tampered);
+    CHECK(store.balance("Anna") == -1);
+  }
+  std::remove(path.c_str());
+
+  // régi (szöveges) mentés átvétele, majd titkosítottá válik
+  {
+    const std::string legacyPath = "build/test_legacy_scores.txt";
+    std::remove(legacyPath.c_str());
+    FILE* f = std::fopen(legacyPath.c_str(), "wb");
+    CHECK(f != nullptr);
+    const char* legacy = "Régi Játékos\t4800\nMasik\t1200\n";
+    if (f) {
+      std::fwrite(legacy, 1, std::strlen(legacy), f);
+      std::fclose(f);
+    }
+    // A régi mentés csak akkor vehető át, ha a program indításakor már megvolt
+    // (a cutoff a teszt indítási ideje). Így egy később létrehozott hamis
+    // szöveges fájl nem csempészhető be.
+    // A program indítása a fájl létrehozása ELŐTT volt (a játék futás közben,
+    // a mentéskor írja a fájlt) - ezt szimuláljuk egy órával korábbi idővel.
+    const long long startedAt = fileModifiedTime(exePath()) + 3600;
+    PlayerStore store;
+    CHECK(store.load(legacyPath, startedAt));
+    CHECK(store.status() == PlayerStore::LoadStatus::Ok);
+    CHECK(store.legacyFormat());
+    CHECK(store.balance("Régi Játékos") == 4800);
+    CHECK(store.balance("Masik") == 1200);
+    // átírás titkosítottra: utána már nem szöveges
+    CHECK(store.save(legacyPath));
+    FILE* g = std::fopen(legacyPath.c_str(), "rb");
+    std::string raw;
+    if (g) {
+      char buf[512];
+      size_t n;
+      while ((n = std::fread(buf, 1, sizeof(buf), g)) > 0) raw.append(buf, n);
+      std::fclose(g);
+    }
+    CHECK(looksSealed(raw));
+    CHECK(raw.find("Régi") == std::string::npos);
+    PlayerStore again;
+    CHECK(again.load(legacyPath, startedAt));
+    CHECK(!again.legacyFormat());
+    CHECK(again.balance("Régi Játékos") == 4800);
+
+    // Ha a szöveges fájl a program indítása UTÁN jött létre (kézi hamisítás),
+    // nem vesszük át: ilyenkor a referencia-idő a korábbi indítás.
+    FILE* h = std::fopen((legacyPath + ".new").c_str(), "wb");
+    if (h) {
+      std::fwrite(legacy, 1, std::strlen(legacy), h);
+      std::fclose(h);
+    }
+    PlayerStore later;
+    CHECK(!later.load(legacyPath + ".new", startedAt - 3600));
+    CHECK(later.status() == PlayerStore::LoadStatus::Tampered);
+    CHECK(later.balance("Régi Játékos") == -1);
+    std::remove((legacyPath + ".new").c_str());
+    std::remove(legacyPath.c_str());
+  }
+
+  // a félbeszakított játék (session) is titkosított és védett
+  {
+    const std::string sess = "build/test_secure_session.bin";
+    std::remove(sess.c_str());
+    const std::string content = "videopoker-session 1\nname\tAnna\n";
+    {
+      FILE* f = std::fopen(sess.c_str(), "wb");
+      CHECK(f != nullptr);
+      const std::string sealedSession = secureSeal(content);
+      if (f) {
+        std::fwrite(sealedSession.data(), 1, sealedSession.size(), f);
+        std::fclose(f);
+      }
+      CHECK(sealedSession.find("Anna") == std::string::npos);
+    }
+    // olvasás: ugyanaz, mint a játékban
+    {
+      FILE* f = std::fopen(sess.c_str(), "rb");
+      std::string raw;
+      if (f) {
+        char buf[512];
+        size_t n;
+        while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) raw.append(buf, n);
+        std::fclose(f);
+      }
+      std::string plain;
+      CHECK(secureOpen(raw, plain));
+      CHECK(plain == content);
+    }
+    // egy bájt megváltoztatása: nem nyitható meg -> a játék nem folytatja
+    {
+      FILE* f = std::fopen(sess.c_str(), "r+b");
+      if (f) {
+        std::fseek(f, 20, SEEK_SET);
+        int c = std::fgetc(f);
+        std::fseek(f, 20, SEEK_SET);
+        std::fputc(c ^ 0x40, f);
+        std::fclose(f);
+      }
+      FILE* rf = std::fopen(sess.c_str(), "rb");
+      std::string raw;
+      if (rf) {
+        char buf[512];
+        size_t n;
+        while ((n = std::fread(buf, 1, sizeof(buf), rf)) > 0) raw.append(buf, n);
+        std::fclose(rf);
+      }
+      std::string plain;
+      CHECK(!secureOpen(raw, plain));
+    }
+    std::remove(sess.c_str());
+  }
+
+  // hiányzó fájl: nem hiba, csak „még nincs mentés”
+  {
+    PlayerStore store;
+    CHECK(!store.load("build/nincs_ilyen_mentes.bin"));
+    CHECK(store.status() == PlayerStore::LoadStatus::Missing);
+  }
+}
+
 int main() {
   // A kártyák forrása ugyanaz, mint a játékban: első helyen a tesztprogramba
   // ágyazott csomag, aztán a külön DLL (.so), végül a cards/ mappa.
@@ -1098,6 +1329,7 @@ int main() {
   testAppHost();
   testCardsModule();
   testEmbeddedCards();
+  testSecureStore();
 
   std::printf("\n%d ellenőrzés, %d hiba\n", gChecks, gFailures);
   return gFailures == 0 ? 0 : 1;

@@ -90,7 +90,23 @@ class PlayerStore {
  public:
   static constexpr long long kStartingBalance = 5000;
 
-  bool load(const std::string& path);            // false ha nincs fájl (üres store)
+  // A betöltés kimenetele: megkülönbözteti a „nincs még mentés” esetet a
+  // „valaki hozzányúlt a fájlhoz” esettől.
+  enum class LoadStatus {
+    Missing,   // nincs ilyen fájl (első indítás)
+    Ok,        // rendben betöltve
+    Tampered,  // a fájl nem nyitható meg: módosított vagy sérült
+  };
+
+  // acceptedLegacyBefore: a régi (szöveges) mentés átvételének felső
+  // időkorlátja (a fájl módosítási ideje). 0 = nincs megadva, ilyenkor a
+  // program a saját exe-je idejét használja. A játék indításkor rögzít egy
+  // időpontot, így egy később létrehozott hamis fájlt nem vesz át.
+  bool load(const std::string& path, long long acceptedLegacyBefore = 0);
+  LoadStatus status() const { return status_; }
+  // Igaz, ha régi (szöveges) mentést vettünk át - ilyenkor érdemes azonnal
+  // titkosított formában visszamenti (a játék ezt meg is teszi).
+  bool legacyFormat() const { return legacyFormat_; }
   bool save(const std::string& path) const;      // false ha nem írható
   bool exists(const std::string& name) const;
   long long balance(const std::string& name) const;  // -1 ha nincs ilyen név
@@ -99,6 +115,9 @@ class PlayerStore {
 
  private:
   std::map<std::string, long long> balances_;
+  LoadStatus status_ = LoadStatus::Missing;
+  bool legacyFormat_ = false;
+  long long legacyCutoff_ = 0;
 };
 
 // Név tisztítása/ellenőrzése: trim, 1..24 karakter, tab/sortörés nem lehet benne.

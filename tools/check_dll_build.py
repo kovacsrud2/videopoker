@@ -13,7 +13,13 @@ Két hiba fordult már elő a Code::Blocksos buildnél:
       leképezés életben tartja a fájlt, és a linker nem tudja felülírni.
       A build szkripteknek ezen kívül le kell zárniuk a futó játékot.
 
-3. Vírusirtó hamis pozitív (Bitdefender: Gen:Variant.Tedy)
+3. a mentésfájlok NEM íródhatnak sima szövegként
+   -> az egyenlegek és a félbeszakított játék csak a secure_store pecsételt
+      (titkosított + HMAC) formátumában menthető. Ha valaki visszatesz egy
+      fputs/fprintf-alapú mentést, a fájl újra olvasható és kézzel hamisítható
+      lenne.
+
+4. Vírusirtó hamis pozitív (Bitdefender: Gen:Variant.Tedy)
    -> a képek nem lehetnek külön DLL-ben (a Bitdefender létre sem engedi hozni),
       ezért az EXE erőforrás-szekciójába kerülnek (.rc + windres): egyetlen
       fajl, a videopoker.exe.
@@ -134,6 +140,51 @@ def main():
     if "--app" not in ps1 or "windres" not in ps1:
         problems.append("build_win.ps1: a képek az EXE erőforrásába kellenek "
                         "(--app + windres)")
+
+    # --- 4) a mentés csak pecsételve (titkosítva) íródhat ---
+    game = read("src/game.cpp")
+    save_body = game[game.index("bool PlayerStore::save") :]
+    save_body = save_body[: save_body.index("\n}\n")]
+    if "secureSeal(" not in save_body:
+        problems.append(
+            "src/game.cpp: a PlayerStore::save nem a secureSeal()-t használja - "
+            "a mentés nem titkosított/pecsételt")
+    if "fwrite(sealed." not in save_body:
+        problems.append(
+            "src/game.cpp: a PlayerStore::save nem a pecsételt bájtokat írja ki")
+    for banned in ("fputs(", "fprintf(", "std::fputs(", "std::fprintf(",
+                   "openUtf8(path, \"w\")"):
+        if banned in save_body:
+            problems.append(
+                f"src/game.cpp: a PlayerStore::save sima szöveget ír "
+                f"({banned}) - a mentés csak secureSeal-lel mehet")
+
+    app = read("src/ui.cpp")
+    for fn in ("saveSession",):
+        match = re.search(r"\nvoid App::" + fn + r"\b.*?\n}\n", app, re.S)
+        if not match:
+            problems.append(f"src/ui.cpp: nem található az App::{fn}")
+            continue
+        body = match.group(0)
+        if "secureSeal(" not in body:
+            problems.append(
+                f"src/ui.cpp: az App::{fn} nem használ secureSeal-t - a "
+                "félbeszakított játék mentése nem védett")
+        if "fwrite(sealed." not in body:
+            problems.append(
+                f"src/ui.cpp: az App::{fn} nem a pecsételt bájtokat írja ki")
+        for banned in ("fputs(", "fprintf("):
+            if banned in body:
+                problems.append(
+                    f"src/ui.cpp: az App::{fn} sima szöveget ír ({banned})")
+
+    # a mentésért felelős helyeken ne legyen pecsét nélküli betöltés
+    loads = [m.start() for m in re.finditer(r"PlayerStore\b", game)]
+    if "secureOpen(" not in game:
+        problems.append(
+            "src/game.cpp: a PlayerStore::load nem a secureOpen()-t használja")
+    if not loads:
+        problems.append("src/game.cpp: nem található a PlayerStore")
 
     if problems:
         for p in problems:

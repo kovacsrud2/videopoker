@@ -7,6 +7,7 @@
 #include <sstream>
 
 #include "cards_loader.h"
+#include "secure_store.h"
 #include "platform.h"
 
 namespace vp {
@@ -185,9 +186,20 @@ App::App() {
 void App::init(Assets* assets, const std::string& savePath) {
   assets_ = assets;
   savePath_ = savePath;
-  store_.load(savePath_);
+  startedAt_ = fileModifiedTime(exePath());   // a program fájljának ideje
+  store_.load(savePath_, startedAt_);
+  storeTampered_ = (store_.status() == PlayerStore::LoadStatus::Tampered);
+  if (store_.legacyFormat()) {
+    // régi szöveges mentés: átvettük, és azonnal titkosítottan visszaírjuk
+    store_.save(savePath_);
+  }
   phase_ = Phase::NameEntry;
   inputText_.clear();
+  if (storeTampered_) {
+    // A mentésfájlt kézzel módosították: nem használjuk fel, és figyelmeztetünk.
+    banner_ = "A mentett egyenlegek fájlját módosították - az adatok nem "
+              "használhatók. Az egyenlegek nulláról indulnak.";
+  }
   if (assets_ && !assets_->loaded) {
     assetsMissing_ = true;
     assetError_ = assets_->error;
@@ -699,9 +711,11 @@ void App::saveSession() {
   for (int v : doubleState) dblLine += "\t" + std::to_string(v);
   content += dblLine + "\n";
 
+  // A félbeszakított játék is titkosítva, pecséttel kerül a lemezre.
+  const std::string sealed = secureSeal(content);
   FILE* f = openUtf8(sessionPath(), "wb");
   if (!f) return;
-  std::fwrite(content.data(), 1, content.size(), f);
+  std::fwrite(sealed.data(), 1, sealed.size(), f);
   std::fclose(f);
 }
 
@@ -712,11 +726,19 @@ void App::clearSession() {
 bool App::loadSession() {
   FILE* f = openUtf8(sessionPath(), "rb");
   if (!f) return false;
-  std::string content;
+  std::string sealed;
   char buf[4096];
   size_t n;
-  while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) content.append(buf, n);
+  while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) sealed.append(buf, n);
   std::fclose(f);
+
+  // A mentés titkosított; ha nem nyitható meg (kézi módosítás/sérülés),
+  // nem folytatjuk - különben bárki nyereményt írhatna bele.
+  std::string content;
+  if (!secureOpen(sealed, content)) {
+    sessionTampered_ = true;
+    return false;
+  }
   if (content.rfind("videopoker-session 1", 0) != 0) return false;
 
   App candidate;
@@ -1629,6 +1651,14 @@ void App::drawNameOverlay(Canvas& c) {
     c.drawTextCentered(font(16),
                        Rect{panel.x + px(20), startBtn.y + px(62), panel.w - px(40), px(24)},
                        errorText_, rgb(255, 150, 150));
+  }
+  // Ha a mentett egyenlegek fájlját módosították: látható figyelmeztetés, hogy
+  // a játékos tudja, miért nem jönnek vissza a korábbi egyenlegek.
+  if (storeTampered_) {
+    c.drawTextCentered(font(15),
+                       Rect{panel.x + px(16), panel.y + px(392), panel.w - px(32), px(22)},
+                       "A mentésfájlt módosították - az adatok nem használhatók.",
+                       rgb(255, 170, 120));
   }
 
   c.drawTextCentered(font(15),

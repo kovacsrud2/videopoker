@@ -68,6 +68,18 @@ inline bool dirExists(const std::string& path) {
   return attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+// A fájl utolsó módosításának ideje (0, ha nem létezik). A régi, szöveges
+// mentés átvételének korlátozásához kell (lásd game.cpp).
+inline long long fileModifiedTime(const std::string& path) {
+  WIN32_FILE_ATTRIBUTE_DATA data;
+  if (!GetFileAttributesExW(utf8ToWide(path).c_str(), GetFileExInfoStandard,
+                            &data))
+    return 0;
+  if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) return 0;
+  return (static_cast<long long>(data.ftLastWriteTime.dwHighDateTime) << 32) |
+         static_cast<long long>(data.ftLastWriteTime.dwLowDateTime);
+}
+
 inline bool makeDirs(const std::string& path) {
   if (path.empty()) return false;
   std::wstring w = utf8ToWide(path);
@@ -80,6 +92,14 @@ inline bool makeDirs(const std::string& path) {
     }
   }
   return dirExists(path);
+}
+
+inline std::string exePath() {
+  wchar_t buf[MAX_PATH * 4];
+  DWORD n = GetModuleFileNameW(nullptr, buf,
+                               static_cast<DWORD>(sizeof(buf) / sizeof(buf[0])));
+  if (n == 0) return std::string();
+  return wideToUtf8(std::wstring(buf, n));
 }
 
 inline std::string exeDir() {
@@ -121,6 +141,13 @@ inline bool dirExists(const std::string& path) {
   return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
 }
 
+inline long long fileModifiedTime(const std::string& path) {
+  struct stat st;
+  if (stat(path.c_str(), &st) != 0) return 0;
+  if (!S_ISREG(st.st_mode)) return 0;
+  return static_cast<long long>(st.st_mtime);
+}
+
 inline bool makeDirs(const std::string& path) {
   if (path.empty()) return false;
   std::string p;
@@ -130,6 +157,14 @@ inline bool makeDirs(const std::string& path) {
   }
   mkdir(p.c_str(), 0755);
   return dirExists(path);
+}
+
+inline std::string exePath() {
+  char buf[4096];
+  ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+  if (n <= 0) return std::string();
+  buf[n] = '\0';
+  return std::string(buf);
 }
 
 inline std::string exeDir() {

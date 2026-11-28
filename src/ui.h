@@ -78,6 +78,10 @@ class App {
   // A félbeszakított játék törlése (pl. csőd vagy új játékos esetén).
   void clearSession();
   std::string sessionPath() const;
+  // Igaz, ha a félbeszakított játék fájlját nem lehetett megnyitni (módosított).
+  bool sessionTampered() const { return sessionTampered_; }
+  // Igaz, ha az egyenlegek fájlját nem lehetett megnyitni (módosított).
+  bool storeTampered() const { return storeTampered_; }
   void resize(int w, int h);
   void render(Canvas& c);
 
@@ -156,6 +160,11 @@ class App {
   bool editingBet_ = false;
   std::string betEdit_;
 
+  bool sessionTampered_ = false;
+  bool storeTampered_ = false;   // az egyenlegek fájlját módosították
+  // A program indításának ideje: a régi szöveges mentés csak ekkor már létező
+  // fájlként vehető át (később létrehozott hamis fájl nem).
+  long long startedAt_ = 0;
   bool quit_ = false;
   bool assetsMissing_ = false;
   std::string assetError_;
