@@ -1,0 +1,148 @@
+# Video Póker – Jacks or Better (C++ / X11)
+
+Grafikus video póker játék C++ nyelven, a repóban található `cards/` kártyaképekkel.
+A Jacks or Better szabályai szerint **csak a J pár vagy annál jobb kombináció nyer**.
+
+![Névbekérés](docs/screenshots/01-nev-bekeres.jpg)
+
+## Fordítás és futtatás
+
+```bash
+make          # -> build/videopoker
+./build/videopoker
+```
+
+vagy egy lépésben:
+
+```bash
+make run
+```
+
+**Követelmények:** C++17-as fordító (g++/clang++), `make`, és egy X11-es grafikus
+környezet. A játék **csak az X11 futásidejű könyvtárát** használja (`libX11.so.6`) –
+nincs szükség SDL-re, GTK-ra, Qt-ra, sem X11 fejlesztői csomagra, sem külső kép-,
+illetve font-könyvtárra:
+
+* a PNG-ket saját dekóder olvassa (saját inflate implementáció, zlib nélkül),
+* a szövegek saját beépített bitmap-fonttal jelennek meg (a magyar ékezetes
+  karakterekkel együtt),
+* a felület szoftveresen renderelődik egy pixel-pufferbe, amit az X11 jelenít meg.
+
+A `make` automatikusan felismeri, hogy a `libX11.so` link könyvtár elérhető-e, és ha
+nem (csak a verziózott `libX11.so.6` van a gépen), akkor azt linkeli.
+
+A kártyaképeket a program a munkakönyvtárban, a futtatható fájl mellett, illetve a
+szülőkönyvtárban keresi (`cards/`), így a `build/`-ből is elindítható:
+
+```bash
+cd build && ./videopoker
+```
+
+## Játékmenet
+
+1. **Név megadása.** A játék induláskor bekéri a játékos nevét (Enter vagy a
+   „JÁTÉK INDÍTÁSA” gomb). Az első játék 5 000 Ft-tal indul.
+2. **Tét megadása.** A tét a `–` / `+` gombokkal, az `100` / `500` / `1 000` /
+   `MAX` előbeállításokkal, vagy az összegre kattintva, közvetlen beírással
+   állítható. **A tét soha nem lehet nagyobb az egyenlegnél** (a program a
+   nagyobb összeget az egyenlegre csökkenti, illetve hibaüzenetet ad).
+   A tétet az osztás pillanatában levonja a játék, a nyeremény csak a „FELÍR”
+   gombbal kerül vissza az egyenlegre.
+3. **Első osztás.** Öt lap jelenik meg. Minden lap alatt egy gomb van:
+   rákattintva (vagy a kártyára kattintva, illetve az `1`–`5` billentyűkkel)
+   a lap **TARTVA** állapotba kerül – ez a lap a második osztásnál nem változik.
+   A TARTVA gombok aranyszínűen pulzálnak.
+4. **Csere.** Az „OSZT” gomb ekkor „CSERE” felirattá válik: a nem tartott lapokat
+   új lapokra cseréli, majd kiértékeli a kézit.
+5. **Kiértékelés.** A nyerő kombináció neve és a nyeremény a kártyák alatti
+   sávban, a kifizetési táblában pedig az aktuális sor kiemelve jelenik meg.
+6. **Duplázás.** Ha van nyeremény, a lapok alatti duplázó sávban egy kártya,
+   valamint a **PIROS** és **FEKETE** gombok jelennek meg, és **villognak**
+   (pulzáló arany kerettel). A tippre a program egy **külön, frissen összekevert
+   pakliból** húz egy lapot:
+   * piros lap (káró/szív) és „PIROS” tipp → a nyeremény a duplájára nő,
+   * fekete lap (treff/pikk) és „FEKETE” tipp → a nyeremény a duplájára nő,
+   * rossz tipp → a duplázás véget ér, a nyeremény elvész.
+7. **Felír.** A duplázás (sikeres vagy sikertelen) után, illetve közvetlenül a
+   kiértékelés után a **FELÍR** gombbal kerül a nyeremény az egyenlegre. Ezzel a
+   duplázási lehetőség lezárul, és csak a következő nyerő kéznél nyílik meg újra.
+8. **Mentés.** Minden játék után a program menti az egyenleget
+   (`~/.local/share/videopoker/scores.txt`, név szerint). Ha ez nem írható, a
+   `videopoker_scores.txt` fájlt használja.
+9. **Csőd.** Ha a játékos minden pénzét elveszti, a játék véget ér, és **ezzel a
+   névvel többé nem lehet játszani** (a program ezt a nevet 0 egyenleggel tartja
+   nyilván, és elutasítja a belépést). **Új névvel** viszont újra lehet kezdeni,
+   5 000 Ft-tal.
+
+## Kifizetési tábla (a tét többszörösei)
+
+| Kombináció | Szorzó |
+|---|---|
+| Royal Flush | 250× |
+| Színsor (Straight Flush) | 50× |
+| Póker (négy egyforma) | 25× |
+| Full House | 9× |
+| Szín (Flush) | 6× |
+| Sor (Straight) | 4× |
+| Drill (három egyforma) | 3× |
+| Két pár | 2× |
+| J pár vagy jobb | 1× |
+
+Az **A-2-3-4-5** sor („wheel”) szintén érvényes sornak számít, de nem Royal Flush.
+
+## Irányítás
+
+| Művelet | Gomb |
+|---|---|
+| Név megadása | beírás + `Enter` |
+| Tét módosítása | `–` / `+` / előbeállítások / kattintás az összegre + beírás |
+| Osztás / csere | `OSZT` / `CSERE` gomb vagy `Enter` (illetve `D`) |
+| Lap tartása | a lapra vagy a „TARTSD” gombra kattintva, `1`–`5`, illetve `Szóköz` |
+| Duplázás | `PIROS` / `FEKETE` gomb |
+| Nyeremény felírása | `FELÍR` gomb |
+| Új játékos | `ÚJ JÁTÉKOS` gomb (a jobb oldali sáv alján) |
+| Kilépés | ablak bezárása (a névbekérőnél `Q` is) |
+
+## Képernyőképek
+
+| Tét és osztás | Lapok tartása |
+|---|---|
+| ![](docs/screenshots/02-tet-es-osztas.jpg) | ![](docs/screenshots/03-lapok-tartasa.jpg) |
+
+| Nyeremény, duplázás elérhető | Sikeres duplázás – Felír |
+|---|---|
+| ![](docs/screenshots/04-nyeremeny-duplazas.jpg) | ![](docs/screenshots/05-sikeres-duplazas.jpg) |
+
+| Vége a játéknak |
+|---|
+| ![](docs/screenshots/06-vege-a-jateknak.jpg) |
+
+## Felépítés
+
+```
+src/game.h, game.cpp      játéklogika: kártya, pakli, kézértékelés, kifizetés,
+                          játékos-egyenlegek mentése (X11-től független)
+src/image.h, image.cpp    saját PNG-dekóder (inflate implementációval)
+src/font.h                beépített bitmap-font (generált, lásd tools/gen_font.py)
+src/canvas.h, canvas.cpp  szoftveres rajzoló (formák, átlátszóság, szöveg)
+src/ui.h, ui.cpp          a játék állapotgépe, elrendezés és a teljes felület
+src/x11.h                 a szükséges Xlib deklarációk (fejléc nélkül)
+src/main.cpp              X11 ablak, eseményhurok, megjelenítés
+tests/test_game.cpp       egységek- és folyamattesztek (X nélkül futtathatók)
+tools/gen_font.py         a src/font.h újragenerálása (DejaVuSans alapján)
+tools/screenshot_main.cpp felület-renderelés PNG-be, X szerver nélkül
+```
+
+## Fejlesztés
+
+```bash
+make test          # tesztek: kézértékelés, mentés, teljes játékmenet
+                   # gombkattintásokkal, csőd és névletiltás, PNG-dekódolás
+make screenshots   # a felület PNG-be renderelése (build/shots)
+make fonts         # a beépített font újragenerálása
+make clean
+```
+
+A felület 1280×820-as referenciaméretre készült, de az ablak átméretezhető: a
+játéktér arányosan skálázódik, a szövegek pedig a legközelebbi beépített
+fontméretre váltanak.
