@@ -35,12 +35,21 @@
 // (stub windows.h, -DVP_NO_DECLSPEC) ezek nélkül is fordulnia kell.
 #if defined(_WIN32) && !defined(VP_NO_DECLSPEC)
 #define VP_CARDS_CALL __cdecl
-#define VP_CARDS_EXPORT extern "C" __declspec(dllexport)
-#define VP_CARDS_IMPORT extern "C" __declspec(dllimport)
+// A DLL saját fordításakor exportálunk, a játékban importálunk. A deklaráció
+// hordozza az attribútumot, a definíció örökli - így nincs „redeclared
+// without dllimport” figyelmeztetés.
+#if defined(VP_CARDS_DLL_BUILD)
+#define VP_CARDS_API extern "C" __declspec(dllexport)
+#else
+#define VP_CARDS_API extern "C" __declspec(dllimport)
+#endif
 #else
 #define VP_CARDS_CALL
-#define VP_CARDS_EXPORT extern "C" __attribute__((visibility("default")))
-#define VP_CARDS_IMPORT extern "C"
+#define VP_CARDS_API extern "C"
+#endif
+
+#ifndef VP_CARDS_API
+#define VP_CARDS_API extern "C"
 #endif
 
 // Egy beágyazott fájl leírója (a játék ezt kéri le a listához, hogy
@@ -50,15 +59,15 @@ struct VpCardEntry {
   uint32_t size;     // a PNG mérete bájtban
 };
 
-VP_CARDS_IMPORT int VP_CARDS_CALL vp_cards_version(void);
+VP_CARDS_API int VP_CARDS_CALL vp_cards_version(void);
 // A beágyazott fájlok száma.
-VP_CARDS_IMPORT int VP_CARDS_CALL vp_cards_count(void);
+VP_CARDS_API int VP_CARDS_CALL vp_cards_count(void);
 // Az i. fájl leírója; 0 = siker, -1 = érvénytelen index.
-VP_CARDS_IMPORT int VP_CARDS_CALL vp_cards_index(int i, VpCardEntry* out);
+VP_CARDS_API int VP_CARDS_CALL vp_cards_index(int i, VpCardEntry* out);
 // Az i. fájl PNG-bájtjai. Siker esetén *data a DLL belső, memóriába mappelt
 // területére mutat (nem kell felszabadítani, a DLL élettartamáig érvényes),
 // *size a méret.
-VP_CARDS_IMPORT int VP_CARDS_CALL vp_cards_read(int i, const unsigned char** data,
-                                                unsigned int* size);
+VP_CARDS_API int VP_CARDS_CALL vp_cards_read(int i, const unsigned char** data,
+                                              unsigned int* size);
 
 #endif  // VIDEOPOKER_CARDS_DLL_H

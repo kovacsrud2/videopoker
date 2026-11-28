@@ -232,6 +232,8 @@ struct LARGE_INTEGER {
 #define INVALID_HANDLE_VALUE ((HANDLE)(long long)-1)
 #define GENERIC_READ 0x80000000u
 #define FILE_SHARE_READ 0x00000001u
+#define FILE_SHARE_WRITE 0x00000002u
+#define FILE_SHARE_DELETE 0x00000004u
 #define OPEN_EXISTING 3u
 #define FILE_ATTRIBUTE_NORMAL 0x00000080u
 #define PAGE_READONLY 0x02u
@@ -241,6 +243,9 @@ struct LARGE_INTEGER {
 HANDLE CreateFileW(LPCWSTR path, DWORD access, DWORD share, void* security,
                    DWORD disposition, DWORD flags, HANDLE templateFile);
 BOOL GetFileSizeEx(HANDLE file, LARGE_INTEGER* size);
+BOOL ReadFile(HANDLE file, void* buffer, DWORD bytes, DWORD* read, void* overlapped);
+BOOL WriteFile(HANDLE file, const void* buffer, DWORD bytes, DWORD* written,
+               void* overlapped);
 HANDLE CreateFileMappingW(HANDLE file, void* attrs, DWORD protect,
                           DWORD maxHigh, DWORD maxLow, LPCWSTR name);
 void* MapViewOfFile(HANDLE mapping, DWORD access, DWORD offHigh, DWORD offLow,

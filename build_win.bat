@@ -43,6 +43,14 @@ if errorlevel 1 (
 
 rem --- A kartyakepek DLL-je: a kepek a DLL fajl vegere csomagolva ---
 set DLL=%OUTDIR%\videopoker_cards.dll
+
+rem Futó jatek zarolhatja a DLL-t: bezarjuk, hogy ujraepulhessen.
+tasklist /FI "IMAGENAME eq videopoker.exe" 2>nul | find /I "videopoker.exe" >nul
+if not errorlevel 1 (
+  echo A jatek fut - bezarom, hogy a DLL ujraepulhessen...
+  taskkill /IM videopoker.exe /F >nul 2>nul
+  timeout /t 1 /nobreak >nul
+)
 echo Forditas (kartyakepek modulja)...
 %CXX% -std=c++17 -O2 -Isrc -shared ^
   src\cards_dll.cpp -o %DLL% ^

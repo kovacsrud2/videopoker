@@ -122,6 +122,13 @@ g++ -std=c++17 -O2 -Isrc -shared src\cards_dll.cpp -o videopoker_cards.dll
 python tools\pack_cards.py videopoker_cards.dll
 ```
 
+> **Ha a build „cannot open output file ... Permission denied” hibát ad** a
+> `videopoker_cards.dll`-re: a játék még fut (a Windows a futó programhoz
+> betöltött DLL-t zárolja). Zárt a játék, és a build újra megy. A
+> `build_cards_dll.bat` ezt magától is elvégzi (lezárja a futó példányt), és
+> maga a DLL sem tartja nyitva a fájlját — csak olvassa, majd elengedi, ezért a
+> futó játék mellett is újraépíthető.
+
 A csomag ellenőrzése (a DLL és a `cards/` mappa egyezik-e):
 
 ```powershell
@@ -287,6 +294,7 @@ tools/gen_font.py         a src/font.h újragenerálása (DejaVuSans alapján)
 tools/screenshot_main.cpp felület-renderelés PNG-be, X szerver nélkül
 tools/win_stub/windows.h  stub a win32_main.cpp szintaxis-ellenőrzéséhez Linuxon
 tools/check_cbp.py        a Code::Blocks projekt (statikus linkelés + DLL) ellenőrzése
+tools/check_dll_build.py  a DLL buildjének ellenőrzése (dllimport, fájlzár)
 ```
 
 A logika és a felület teljesen platformfüggetlen; a két platform csak az ablakot

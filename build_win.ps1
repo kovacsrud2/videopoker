@@ -81,6 +81,17 @@ if ($LASTEXITCODE -ne 0) {
 # --- A kartyakepek DLL-je (videopoker_cards.dll) ---
 # A kepek a DLL fajl vegere vannak csomagolva, így a jatek mellett csak ez az
 # egy fajl kell (nem kell cards/ mappa).
+#
+# Ha a jatek eppen fut, a Windows zarolhatja a DLL-t (betoltott modul).
+# A jatek a kepeket beolvasas utan azonnal elengedi, de a futo program
+# moduljat a rendszer zarolja - ezert a futo peldanyt lezarjuk.
+$running = Get-Process -Name "videopoker" -ErrorAction SilentlyContinue
+if ($running) {
+    Write-Host "A jatek fut - bezarom, hogy a DLL ujraepulhessen..." -ForegroundColor Yellow
+    $running | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 800
+}
+
 Write-Host "Forditas (kartyakepek modulja)..."
 $dll = Join-Path $outDir "videopoker_cards.dll"
 $dllArgs = @("-std=c++17", "-O2", "-Isrc", "-shared") +

@@ -39,13 +39,35 @@ if not exist %OUTDIR% mkdir %OUTDIR% >nul 2>nul
 
 echo.
 echo Kartyakepek moduljanak epitese: %DLL%
-if exist %DLL% del /q %DLL%
+
+rem Ha a jatek eppen fut, a Windows zarolhatja a DLL-t. A jatek a kepeket
+rem beolvasas utan azonnal elengedi (nem mappeli), de a futo program
+rem betoltott moduljat a rendszer zarolja - ezert bezarjuk a futó példanyt.
+tasklist /FI "IMAGENAME eq videopoker.exe" 2>nul | find /I "videopoker.exe" >nul
+if not errorlevel 1 (
+  echo A jatek fut - bezarom, hogy a DLL ujraepulhessen...
+  taskkill /IM videopoker.exe /F >nul 2>nul
+  timeout /t 1 /nobreak >nul
+)
+
+rem Elozetes torles (ha zarolt, ertheto uzenet)
+if exist %DLL% (
+  del /q %DLL% 2>nul
+  if exist %DLL% (
+    echo.
+    echo HIBA: a %DLL% nem irhato felul - meg hasznalja valami.
+    echo Zard be a jatek (es a futo videopoker.exe) minden példanyat, majd
+    echo inditsd ujra a buildet (Ctrl+F11).
+    exit /b 1
+  )
+)
 
 %CXX% -std=c++17 -O2 -Isrc -shared ^
   src\cards_dll.cpp -o %DLL% ^
   -static -static-libgcc -static-libstdc++
 
 if errorlevel 1 (
+  echo.
   echo HIBA: a kartyakepek DLL-je nem fordult le.
   exit /b 1
 )

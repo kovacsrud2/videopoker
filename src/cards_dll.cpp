@@ -14,6 +14,8 @@
 //
 // (A fordítás után futtatni kell a tools/pack_cards.py-t, ami a DLL végére
 // fűzi a képeket. A build_win.ps1 ezt automatikusan megteszi.)
+#define VP_CARDS_DLL_BUILD 1
+
 #include "cards_dll.h"
 
 #ifdef _WIN32
@@ -40,12 +42,18 @@ struct PackEntry {
   uint32_t size;
 };
 
-const unsigned char* gFileBase = nullptr;   // a mappelt DLL fájl eleje
+const unsigned char* gFileBase = nullptr;   // a beolvasott DLL fájl (memóriában)
 size_t gFileSize = 0;
 const PackEntry* gEntries = nullptr;
 uint32_t gCount = 0;
 
-// A DLL saját fájljának megkeresése és memóriába mappelése.
+// A DLL saját fájljának megkeresése és beolvasása a memóriába.
+//
+// FONTOS: szándékosan NEM memóriába mappeljük a fájlt (MapViewOfFile), mert a
+// leképezés életben tartja a lemezen lévő DLL-t, és a Windows ilyenkor nem
+// engedi felülírni a következő buildnél ("cannot open output file ...
+// Permission denied"). Egy egyszerű beolvasás után a fájl azonnal bezárul,
+// így a DLL bármikor újraépíthető, akár fut a játék.
 bool openSelf() {
 #ifdef _WIN32
   HMODULE self = nullptr;
@@ -59,24 +67,30 @@ bool openSelf() {
                                static_cast<DWORD>(sizeof(path) / sizeof(path[0])));
   if (n == 0 || n >= sizeof(path) / sizeof(path[0])) return false;
 
-  HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr,
-                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE: mások is
+  // hozzáférhetnek (a linker is felülírhatja).
+  HANDLE file = CreateFileW(path, GENERIC_READ,
+                            FILE_SHARE_READ | FILE_SHARE_WRITE |
+                                FILE_SHARE_DELETE,
+                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                            nullptr);
   if (file == INVALID_HANDLE_VALUE) return false;
   LARGE_INTEGER size;
-  if (!GetFileSizeEx(file, &size) || size.QuadPart <= 0) {
+  if (!GetFileSizeEx(file, &size) || size.QuadPart <= 0 ||
+      size.QuadPart > (64LL << 20)) {   // ésszerű felső korlát (64 MB)
     CloseHandle(file);
     return false;
   }
-  HANDLE map = CreateFileMappingW(file, nullptr, PAGE_READONLY, 0, 0, nullptr);
-  if (!map) {
-    CloseHandle(file);
+  unsigned char* buffer = new unsigned char[static_cast<size_t>(size.QuadPart)];
+  DWORD got = 0;
+  BOOL ok = ReadFile(file, buffer, static_cast<DWORD>(size.QuadPart), &got,
+                     nullptr);
+  CloseHandle(file);                    // itt már nincs nyitva a fájl
+  if (!ok || got != static_cast<DWORD>(size.QuadPart)) {
+    delete[] buffer;
     return false;
   }
-  void* view = MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0);
-  CloseHandle(map);
-  CloseHandle(file);
-  if (!view) return false;
-  gFileBase = static_cast<const unsigned char*>(view);
+  gFileBase = buffer;
   gFileSize = static_cast<size_t>(size.QuadPart);
 #else
   Dl_info info;
@@ -87,17 +101,15 @@ bool openSelf() {
   std::fseek(f, 0, SEEK_END);
   long sz = std::ftell(f);
   std::fseek(f, 0, SEEK_SET);
-  if (sz <= 0) {
+  if (sz <= 0 || sz > (64L << 20)) {
     std::fclose(f);
     return false;
   }
-  static unsigned char* buffer = nullptr;   // a modul élettartamáig él
-  buffer = new unsigned char[static_cast<size_t>(sz)];
+  unsigned char* buffer = new unsigned char[static_cast<size_t>(sz)];
   size_t got = std::fread(buffer, 1, static_cast<size_t>(sz), f);
-  std::fclose(f);
+  std::fclose(f);                       // azonnal bezárjuk
   if (got != static_cast<size_t>(sz)) {
     delete[] buffer;
-    buffer = nullptr;
     return false;
   }
   gFileBase = buffer;
@@ -130,16 +142,16 @@ bool ensureLoaded() {
 
 extern "C" {
 
-VP_CARDS_EXPORT int VP_CARDS_CALL vp_cards_version(void) {
+int VP_CARDS_CALL vp_cards_version(void) {
   return VP_CARDS_DLL_VERSION;
 }
 
-VP_CARDS_EXPORT int VP_CARDS_CALL vp_cards_count(void) {
+int VP_CARDS_CALL vp_cards_count(void) {
   if (!ensureLoaded()) return 0;
   return static_cast<int>(gCount);
 }
 
-VP_CARDS_EXPORT int VP_CARDS_CALL vp_cards_index(int i, VpCardEntry* out) {
+int VP_CARDS_CALL vp_cards_index(int i, VpCardEntry* out) {
   if (!out || !ensureLoaded() || i < 0 || i >= static_cast<int>(gCount))
     return -1;
   const PackEntry& e = gEntries[i];
@@ -150,9 +162,8 @@ VP_CARDS_EXPORT int VP_CARDS_CALL vp_cards_index(int i, VpCardEntry* out) {
   return 0;
 }
 
-VP_CARDS_EXPORT int VP_CARDS_CALL vp_cards_read(int i,
-                                                const unsigned char** data,
-                                                unsigned int* size) {
+int VP_CARDS_CALL vp_cards_read(int i, const unsigned char** data,
+                               unsigned int* size) {
   if (!data || !size || !ensureLoaded() || i < 0 ||
       i >= static_cast<int>(gCount))
     return -1;

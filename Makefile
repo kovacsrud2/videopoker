@@ -32,7 +32,7 @@ CARD_SRCS   := src/cards_dll.cpp
 CARD_IMAGES := $(wildcard cards/*.png)
 
 .PHONY: all run test screenshots clean fonts win-check cbp-check cards-module \
-        cards-check
+        cards-check dll-check
 
 all: $(BIN) cards-module
 
@@ -57,11 +57,19 @@ CORE_SRCS := src/app_host.cpp src/ui.cpp src/game.cpp src/canvas.cpp src/image.c
              src/cards_loader.cpp
 
 # A kártyaképek modulja: a kártyaképek a "DLL" fájl végére csomagolva.
+# A modul a kepeket beolvasas utan azonnal elengedi, de Linuxon a futo
+# folyamat altal betoltott .so-t is zarolhatja a rendszer: ilyenkor ideiglenes
+# fajlba linkelunk es atomikusan lecsereljuk (futo jatek mellett is mukodik).
 $(CARD_MODULE): $(CARD_SRCS) src/cards_dll.h $(CARD_IMAGES) | $(BUILD)
-	$(CXX) $(CXXFLAGS) -shared -fPIC $(CPPFLAGS) $(CARD_SRCS) -o $@
-	python3 $(PACK_CARDS) $@
+	$(CXX) $(CXXFLAGS) -shared -fPIC $(CPPFLAGS) $(CARD_SRCS) -o $@.tmp
+	python3 $(PACK_CARDS) $@.tmp
+	@mv -f $@.tmp $@ 2>/dev/null || { echo "HIBA: a $@ nem cserelheto le (fut a jatek?)"; exit 1; }
 
 cards-module: $(CARD_MODULE)
+
+# A DLL Windows-buildjének gyakori hibái (dllimport-figyelmeztetés, fájlzár).
+dll-check:
+	@python3 tools/check_dll_build.py
 
 # A DLL-be csomagolt képek egyezzenek a cards/ mappával.
 cards-check: $(CARD_MODULE)
@@ -70,7 +78,7 @@ cards-check: $(CARD_MODULE)
 $(TEST_BIN): $(TEST_SRC) $(CORE_SRCS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) $(TEST_SRC) $(CORE_SRCS) -o $@
 
-test: $(TEST_BIN) cbp-check cards-check
+test: $(TEST_BIN) cbp-check cards-check dll-check
 	./$(TEST_BIN)
 
 # A Code::Blocks projekt minden célja statikusan linkeljen, különben az exe
