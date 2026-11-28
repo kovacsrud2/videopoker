@@ -32,6 +32,35 @@ static Card C(int rank, int suit) { return Card{rank, suit}; }
 // ---------------------------------------------------------------------------
 // Kézkiértékelés
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Kártyaképek betöltése a tesztekhez: első helyen a modul (mint a játékban),
+// a cards/ mappa csak tartalék. Így a tesztek a mappa nélkül is futnak.
+// ---------------------------------------------------------------------------
+static const char* testModulePath() {
+#ifdef _WIN32
+  return "build\\videopoker_cards.dll";
+#else
+  return "build/libvideopoker_cards.so";
+#endif
+}
+
+static CardsModule& testModule() {
+  static CardsModule module;
+  static bool tried = false;
+  if (!tried) {
+    tried = true;
+    if (fileExists(testModulePath())) module.load("build");
+  }
+  return module;
+}
+
+static bool loadTestAssets(Assets& assets) {
+  CardsModule& module = testModule();
+  if (module.isLoaded() && assets.loadFromModule(module)) return true;
+  assets.load("cards");
+  return assets.loaded;
+}
+
 static void testEvaluation() {
   std::printf("[1] Kézkiértékelés\n");
   struct Case {
@@ -161,17 +190,16 @@ static void testHelpers() {
   }
   std::remove(path);
 
-  // képdekódolás: 3 különböző PNG (alfa, színmélység)
-  Image img;
-  CHECK(img.loadPng("cards/ace_of_spades.png"));
+  // képdekódolás: 3 különböző PNG (alfa, színmélység) - a modulból
+  Assets imgs;
+  CHECK(loadTestAssets(imgs));
+  const Image& img = *imgs.face(Card{14, 3});
   CHECK(img.width == 500 && img.height == 726);
   CHECK(img.hasAlpha);
-  Image back;
-  CHECK(back.loadPng("cards/card_back_red.png"));
+  const Image& back = imgs.back;
   CHECK(back.width == 686 && back.height == 976);
   CHECK(!back.hasAlpha);
-  Image heart;
-  CHECK(heart.loadPng("cards/king_of_hearts.png"));
+  const Image& heart = *imgs.face(Card{13, 2});
   // a szív királyban kell lennie piros (szív) pixelnek
   bool foundRed = false;
   for (int y = 0; y < heart.height && !foundRed; y += 7)
@@ -768,20 +796,15 @@ static void testRenderSizes(Assets& assets) {
 // ---------------------------------------------------------------------------
 static void testAllCards() {
   std::printf("[6] Összes kártyakép dekódolása\n");
+  Assets imgs;
+  CHECK(loadTestAssets(imgs));
   int ok = 0;
-  for (int suit = 0; suit < 4; ++suit) {
-    for (int rank = 2; rank <= 14; ++rank) {
-      Image img;
-      if (img.loadPng("cards/" + cardFileName(Card{rank, suit}))) ++ok;
-    }
-  }
+  for (int suit = 0; suit < 4; ++suit)
+    for (int rank = 2; rank <= 14; ++rank)
+      if (imgs.face(Card{rank, suit}) && imgs.face(Card{rank, suit})->width > 0)
+        ++ok;
   CHECK(ok == 52);
-  const char* backs[] = {"cards/card_back_red.png", "cards/card_back_blue.png",
-                         "cards/card_back_black.png"};
-  for (const char* b : backs) {
-    Image img;
-    CHECK(img.loadPng(b));
-  }
+  CHECK(imgs.back.width > 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -926,12 +949,14 @@ static void testCardsModule() {
   CHECK(fromDll.face(Card{14, 3})->width > 0);
   CHECK(fromDll.back.width > 0);
 
-  // ugyanaz a kép a mappából és a DLL-ből: azonos méret és néhány pixel
+  // ugyanaz a kép a mappából és a DLL-ből (ha a fejlesztői cards/ mappa megvan)
   Assets fromDir;
   fromDir.load("cards");
-  CHECK(fromDir.loaded);
+  if (!fromDir.loaded) {
+    std::printf("  (nincs cards/ mappa - a mappa-osszevetes kimarad)\n");
+  }
   bool same = true;
-  for (int suit = 0; suit < 4 && same; ++suit)
+  for (int suit = 0; suit < 4 && same && fromDir.loaded; ++suit)
     for (int rank = 2; rank <= 14 && same; ++rank) {
       const Image* a = fromDll.face(Card{rank, suit});
       const Image* b = fromDir.face(Card{rank, suit});
@@ -953,8 +978,12 @@ static void testCardsModule() {
   // a DLL nélkül is működik a játék (a cards/ mappáról), ha az megvan
   Assets fallback;
   fallback.load("cards");
-  CHECK(fallback.loaded);
-  CHECK(!fallback.fromDll);
+  if (fileExists("cards/ace_of_spades.png")) {
+    CHECK(fallback.loaded);
+    CHECK(!fallback.fromDll);
+  } else {
+    std::printf("  (nincs cards/ mappa - a tartalek utvonal tesztje kimarad)\n");
+  }
 }
 
 int main() {
